@@ -268,13 +268,14 @@ export async function listDeals(mine: Record<string, SideKeys>): Promise<DealSum
 
 export async function viewDeal(id: string, sides: Side[], origin: string): Promise<DealView> {
   const deal = findDeal(await readDb(), id);
-  const { payerKey: _p, workerKey: _w, fundAttempt: _f, strayHolds: _s, invitePhone: _i, people, invite, ...rest } = deal;
+  const { payerKey: _p, workerKey: _w, fundAttempt: _f, strayHolds: _s, page: _g, invitePhone: _i, people, invite, ...rest } = deal;
   const them = sides.length === 1 ? people?.[other(sides[0])] : undefined;
   return {
     ...rest,
     sides,
     bothAgreed: bothAgreed(deal),
     sideChosen: sideChosen(deal),
+    usesPage: stripe.usesPage(),
     invite: invite && {
       url: `${origin}/join/${invite.token}`,
       side: invite.side,
@@ -285,19 +286,47 @@ export async function viewDeal(id: string, sides: Side[], origin: string): Promi
   };
 }
 
-/** The payer agrees: one hold per part, all or nothing. */
-export function fundDeal(id: string, key: string) {
+/** The payer agrees. With Stripe connected this first returns the address of Stripe's page, where they give a card.
+ *  Called again once they are back, it asks Stripe whether the money is held, and the deal starts. */
+export function fundDeal(id: string, key: string, origin: string, returned = false): Promise<{ goTo?: string }> {
   return withLock(async (db) => {
     const deal = findDeal(db, id);
     requireKey(deal, "payer", key);
     if (!bothAgreed(deal)) throw new AppError("Both people need to agree before any money is held.", 409);
     if (deal.parts.some((p) => p.status !== "DRAFT")) throw new AppError("The money for this deal is already held.", 409);
-    deal.parts.forEach((p) => checkDeadline(p.dueAt));
 
+    let card: stripe.Card | undefined;
+    let whole = ""; // the hold made on Stripe's page
+    if (stripe.usesPage()) {
+      const page = deal.page ? await stripe.readPage(deal.page) : null;
+      if (page?.state !== "held") {
+        if (returned) throw new AppError("Stripe hasn't held the money yet, so nothing has started. Please try again.", 409);
+        deal.parts.forEach((p) => checkDeadline(p.dueAt));
+        if (page?.state === "open") return { goTo: page.url };
+        const at = `${origin}/deal/${deal.id}/agree?stripe=`;
+        const made = await stripe.openPage({ id: deal.id, items: deal.parts.map((p) => ({ name: p.title, about: p.requirement, paise: p.amountPaise })) }, `${at}done`, `${at}back`);
+        deal.page = made.id;
+        return { goTo: made.url };
+      }
+      if (page.dealId !== deal.id || page.paise !== totalOf(deal)) throw new AppError("That payment doesn't match this deal.", 409);
+      card = page.card;
+      whole = page.holdId;
+    }
+    try {
+      deal.parts.forEach((p) => checkDeadline(p.dueAt));
+    } catch (e) {
+      if (whole) await cancelAll(deal, [whole]);
+      deal.page = undefined;
+      throw e;
+    }
+    if (whole && deal.parts.length === 1) return start(deal, [whole]);
+    if (whole && !card) throw new AppError("Stripe didn't pass on the card. Please try again.", 502);
+
+    // A Stripe hold can be taken only once, and parts are paid one by one. So the one hold becomes one hold per part, all or nothing.
     // A part's attempt number changes only when we know how its last hold ended. If the internet dropped,
     // the same request is repeated, and Stripe returns the hold it may already have made.
     const results = await Promise.allSettled(
-      deal.parts.map((p) => stripe.hold(p.amountPaise, `Proviso: ${p.title}`.slice(0, 200), `hold:${deal.id}:${p.id}:${p.holdAttempt ?? deal.fundAttempt}`)),
+      deal.parts.map((p) => stripe.hold(p.amountPaise, `Proviso: ${p.title}`.slice(0, 200), `hold:${deal.id}:${p.id}:${p.holdAttempt ?? deal.fundAttempt}`, card)),
     );
     const failed = results.find((r) => r.status === "rejected");
     if (failed) {
@@ -306,23 +335,33 @@ export function fundDeal(id: string, key: string) {
         if (!unknown) deal.parts[i].holdAttempt = (deal.parts[i].holdAttempt ?? deal.fundAttempt) + 1;
       });
       const made = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-      await cancelAll(deal, made);
+      const unsure = results.some((r) => r.status === "rejected" && r.reason instanceof AppError && r.reason.unknownOutcome);
+      // When we can't tell, the payer's hold stays, so trying again doesn't ask for the card again.
+      await cancelAll(deal, whole && !unsure ? [...made, whole] : made);
+      if (!unsure) deal.page = undefined;
       const why = failed.reason instanceof AppError ? failed.reason.message : "Something went wrong.";
-      if (results.some((r) => r.status === "rejected" && r.reason instanceof AppError && r.reason.unknownOutcome))
+      if (unsure)
         throw new AppError(`${why} We can't tell yet if a hold went through. Trying again is safe: nothing is ever held twice.`, 503);
       throw new AppError(
         `${why} No money is held${deal.strayHolds.length ? ", except a hold we couldn't cancel. It will end by itself within 7 days" : ""}.`,
         402,
       );
     }
-    await cancelAll(deal, []);
-    deal.payMode = stripe.paymentMode();
-    deal.parts.forEach((p, i) => {
-      p.holdId = (results[i] as PromiseFulfilledResult<string>).value;
-      p.status = "HELD";
-      p.heldAt = new Date().toISOString();
-    });
+    await cancelAll(deal, whole ? [whole] : []);
+    return start(deal, results.map((r) => (r as PromiseFulfilledResult<string>).value));
   });
+}
+
+/** The money is held, so the work can start. */
+function start(deal: Deal, holds: string[]) {
+  deal.page = undefined;
+  deal.payMode = stripe.paymentMode();
+  deal.parts.forEach((p, i) => {
+    p.holdId = holds[i];
+    p.status = "HELD";
+    p.heldAt = new Date().toISOString();
+  });
+  return {};
 }
 
 async function cancelAll(deal: Deal, holds: string[]) {

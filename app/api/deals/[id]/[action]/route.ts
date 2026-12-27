@@ -1,6 +1,6 @@
 import { answer, readBody } from "@/lib/api";
 import { chooseSide, decide, fundDeal, makeLate, sendInvite, submitWork, viewDeal } from "@/lib/engine";
-import { keysFor, publicOrigin, readPhone, requirePerson, saveKeys } from "@/lib/session";
+import { keysFor, ownOrigin, publicOrigin, readPhone, requirePerson, saveKeys } from "@/lib/session";
 import { AppError, type Side } from "@/lib/types";
 
 export const POST = (req: Request, { params }: { params: Promise<{ id: string; action: string }> }) =>
@@ -12,8 +12,10 @@ export const POST = (req: Request, { params }: { params: Promise<{ id: string; a
     const as: Side = body.as === "worker" ? "worker" : "payer";
     const key = keys[as] ?? "";
     const partId = String(body.partId ?? "");
-    if (action === "fund") await fundDeal(id, key);
-    else if (action === "submit") await submitWork(id, key, partId, body);
+    if (action === "fund") {
+      const { goTo } = await fundDeal(id, key, await ownOrigin(), body.returned === true);
+      if (goTo) return { goTo };
+    } else if (action === "submit") await submitWork(id, key, partId, body);
     else if (action === "decide") await decide(id, key, partId, body.decision);
     else if (action === "late") await makeLate(id, key);
     else if (action === "side") await saveKeys(id, (keys = await chooseSide(id, key, as, await requirePerson())));

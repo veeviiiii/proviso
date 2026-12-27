@@ -338,7 +338,7 @@ export function useVoice() {
         ownAction.busy = true;
         // These take a moment, so answer straight away.
         const agreed = "answer" in said ? said.answer === "yes" : "text" in said && yesOrNo(said.text) === "yes";
-        const now: Record<string, string> = { submit_work: "Okay, checking it now.", hold_money: "Okay, holding it now.", pay_part: "Okay, paying now." };
+        const now: Record<string, string> = { submit_work: "Okay, checking it now.", hold_money: "Okay.", pay_part: "Okay, paying now." };
         if (card && agreed && now[card.action]) void speak(now[card.action], nextStep());
         const asked = "text" in said ? said.text : "";
         let r = await ask(said, card, question).finally(endOwnAction); // the page on screen reloads its data too
@@ -364,6 +364,11 @@ export function useVoice() {
         else if (r.goto) router.push(r.goto);
         setReply({ ...r, say: line, card });
         await talk(line);
+        if (r.leave) {
+          closeMic();
+          go("off");
+          return location.assign(r.leave);
+        }
         awake = true;
       }
     } catch (e) {

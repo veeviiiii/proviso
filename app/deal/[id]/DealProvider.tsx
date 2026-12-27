@@ -62,8 +62,14 @@ export function DealProvider({ id, children }: { id: string; children: React.Rea
     setBusy(action);
     setError({ page: "", text: "" });
     ownAction.busy = true;
+    let leaving = false;
     try {
-      const d = await send<DealView>(`/api/deals/${id}/${action}`, { as, ...body });
+      const d = await send<DealView & { goTo?: string }>(`/api/deals/${id}/${action}`, { as, ...body });
+      if (d.goTo) {
+        leaving = true; // to Stripe's page, which sends them back here
+        location.assign(d.goTo);
+        return false;
+      }
       setDeal(d);
       if (!d.sample) setAs(d.sides[0]);
       return true;
@@ -73,9 +79,15 @@ export function DealProvider({ id, children }: { id: string; children: React.Rea
       return false;
     } finally {
       endOwnAction();
-      setBusy("");
+      if (!leaving) setBusy("");
     }
   }
+  // Back from Stripe with the browser's back button: the page is still as they left it, so free its button.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => void (e.persisted && setBusy(""));
+    addEventListener("pageshow", back);
+    return () => removeEventListener("pageshow", back);
+  }, []);
 
   if (!deal)
     return loadError ? (

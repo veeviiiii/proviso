@@ -5,7 +5,7 @@ import { bothAgreed, dealStep, decide, declineDeal, fundDeal, isRegistered, join
 import { hasSpeech, readAudio } from "./evidence";
 import { payablePaise, spokenRupees } from "./money";
 import { phoneIn, quickCommand, saysItBack, yesOrNo } from "./phrases";
-import { allKeys, currentPerson, keysFor, saveKeys, sessionId } from "./session";
+import { allKeys, currentPerson, keysFor, ownOrigin, saveKeys, sessionId } from "./session";
 import { readDb } from "./store";
 import { AppError, type Deal, type Part, type Person, type Side, type SideKeys } from "./types";
 
@@ -26,6 +26,7 @@ export type VoiceReply = {
   goto?: string;
   camera?: boolean; // open the camera, or take the photo if it is open
   back?: boolean;
+  leave?: string; // Stripe's page, opened once the reply has been said
   signIn?: boolean; // they have to sign in first, which the browser can do by voice
 };
 
@@ -382,7 +383,8 @@ async function carryOut(card: Card, workInput: unknown): Promise<VoiceReply> {
   const partPage = `/deal/${card.dealId}/part/${partNo}`;
 
   if (card.action === "hold_money") {
-    await fundDeal(card.dealId, keys.payer!);
+    const { goTo } = await fundDeal(card.dealId, keys.payer!, await ownOrigin());
+    if (goTo) return say("Okay. Enter the card on Stripe's page. Then I'll bring you back here.", { leave: goTo });
     return say(`Done. ${spokenRupees(total(now))} is held. ${now.worker} can start.`, { goto: `/deal/${card.dealId}/done/held` });
   }
   if (card.action === "submit_work") await submitWork(card.dealId, keys.worker!, card.partId, card.link ? { link: card.link, note: work.note } : work);

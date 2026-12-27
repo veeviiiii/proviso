@@ -97,7 +97,7 @@ async function lateAndRestart() {
 
 async function realStripe() {
   if (!stripeKey) return check("Real Stripe (no key)", false);
-  const app = await startApp({ STRIPE_SECRET_KEY: stripeKey });
+  const app = await startApp({ STRIPE_SECRET_KEY: stripeKey, STRIPE_PAGE: "off" });
   const b = browser(app.base);
   const id = await makeDeal(b);
   let r = await b.post(`/api/deals/${id}/fund`, { as: "payer" });
@@ -115,7 +115,7 @@ async function realStripe() {
 }
 
 async function oneHoldFails() {
-  const app = await startApp({ STRIPE_SECRET_KEY: stripeKey, NODE_OPTIONS: "--import " + pathToFileURL("scripts/lib/decline-one.mjs").href });
+  const app = await startApp({ STRIPE_SECRET_KEY: stripeKey, STRIPE_PAGE: "off", NODE_OPTIONS: "--import " + pathToFileURL("scripts/lib/decline-one.mjs").href });
   const b = browser(app.base);
   const id = await makeDeal(b);
   const since = Math.floor(Date.now() / 1000) - 5;

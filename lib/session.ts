@@ -135,6 +135,12 @@ const networkAddress = () =>
     socket.connect(53, "8.8.8.8", () => done(socket.address().address));
   });
 
+/** The address this browser is using right now, so it comes back from Stripe still signed in. */
+export async function ownOrigin() {
+  const h = await headers();
+  return `${(await isHttps()) ? "https" : "http"}://${h.get("x-forwarded-host")?.split(",")[0].trim() || h.get("host") || "localhost"}`;
+}
+
 /** The address other phones should open. "localhost" only works on this computer, so it is swapped for the network address. */
 export async function publicOrigin() {
   const h = await headers();

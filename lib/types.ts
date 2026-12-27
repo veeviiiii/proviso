@@ -51,6 +51,7 @@ export type Deal = {
   payMode?: "stripe" | "simulated"; // set when the money is held
   fundAttempt: number;
   strayHolds: string[]; // holds that could not be cancelled yet
+  page?: string; // the Stripe page where the payer is holding the money
   parts: Part[];
   people?: Partial<Record<Side, Person>>; // who has agreed, once they are signed in
   invite?: { token: string; side: Side; phone?: string }; // open until the other person joins; a phone locks it to that number
@@ -74,10 +75,11 @@ export type Account = {
 export type Db = { deals: Record<string, Deal>; sessions: Record<string, Session>; accounts: Record<string, Account> };
 
 /** What the browser is allowed to see. No keys. */
-export type DealView = Omit<Deal, "payerKey" | "workerKey" | "fundAttempt" | "strayHolds" | "people" | "invite" | "invitePhone"> & {
+export type DealView = Omit<Deal, "payerKey" | "workerKey" | "fundAttempt" | "strayHolds" | "page" | "people" | "invite" | "invitePhone"> & {
   sides: Side[];
   bothAgreed: boolean;
   sideChosen: boolean;
+  usesPage: boolean; // holding the money goes through Stripe's own page
   invite?: { url: string; side: Side; phone?: string; registered?: boolean };
   contact?: { name: string; phone: string }; // the other person
 };
