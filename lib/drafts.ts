@@ -3,8 +3,13 @@ import type { Work } from "./types";
 /** What is typed or chosen in each submit box right now, by part id. Lives only in this browser tab. */
 export const workDrafts = new Map<string, Work>();
 
-/** When this person last did something themselves, so the app doesn't announce it back to them. */
-export const lastAction = { at: 0 };
+/** True while this person is doing something themselves, so the app doesn't announce it back to them.
+ *  When it ends, "proviso:changed" is sent, and only what happens after that counts as news. */
+export const ownAction = { busy: false };
+export function endOwnAction() {
+  ownAction.busy = false;
+  window.dispatchEvent(new Event("proviso:changed"));
+}
 
 const WITH = "proviso_with";
 /** Whose number the new deal is for, between the "who" and "what" pages. */

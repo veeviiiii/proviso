@@ -26,6 +26,10 @@ On your own computer, put the keys in `.env.local`, which is never committed.
 
 Installing works only on HTTPS or localhost (on a phone over `http://<LAN-IP>` it will not): in Chrome use the menu, then Install app; in Safari use Share, then Add to Home Screen. The mic has the same limit.
 
+## Voice
+
+Turn voice on once with the mic button. After that, say "Hey Proviso", then what you want. It asks before doing anything with money. "Hey Proviso" uses the speech recognition built into Chrome and Edge, which sends the sound to Google or Microsoft while voice is on and the tab is open. Without it, tap the mic for each conversation.
+
 ## Where things are
 
 - `lib/` has all the rules. Only `lib/engine.ts` changes a deal, only `lib/stripe.ts` calls Stripe, only `lib/ai.ts` calls Gemini.
@@ -39,6 +43,9 @@ DIST_DIR=.next-check npm run build
 node scripts/check.mjs            # core flow, uses the Stripe test key
 node scripts/check-accounts.mjs   # accounts and the handshake
 node scripts/check-voice.mjs      # voice rules; add "real" to send spoken audio to Gemini
+node scripts/check-phrases.mjs    # spoken phrases matched in code
+node scripts/check-pages.mjs      # two browsers go through every page
+node scripts/check-handsfree.mjs  # a whole deal by voice, with scripted words
 node scripts/check-ai.mjs         # real Gemini answers
 node scripts/check-install.mjs    # asks Chrome whether the app can be installed
 ```

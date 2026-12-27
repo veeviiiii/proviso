@@ -47,8 +47,11 @@ async function wholeDeal() {
     await a.see("What is the deal?");
     await look(a, "new, what");
     await a.type("Paste or type it", `Vedant: 500 for a red poster ${plan}`);
+    const from = Date.now();
     await a.click("Next: check it");
     await a.see("Check the deal, then send it");
+    check("The check page opens within 5 seconds", Date.now() - from < 5000, `${Date.now() - from} ms`);
+    if (process.env.TIMES) console.log("      opened in", Date.now() - from, "ms");
     await sleep(300);
     check("The number typed earlier is filled in on the check page", (await a.run("return document.querySelector('input[type=tel]').value")) === "9123456780");
     await look(a, "check and send");

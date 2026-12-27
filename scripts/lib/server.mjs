@@ -89,7 +89,7 @@ export async function runGroups(groups) {
       try {
         await g();
       } catch (e) {
-        check(g.name + " finished", false, e.stack);
+        check(g.name + " finished", false, e.stack + (e.cause ? "\n    cause: " + (e.cause.code ?? e.cause) : ""));
       }
     }),
   );

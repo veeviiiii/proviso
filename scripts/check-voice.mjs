@@ -237,7 +237,7 @@ async function realAudio() {
   console.log("      asks:", vague.r.data?.say);
   if (vague.r.data?.kind === "question") {
     const r = await c.post("/api/voice", { audio: audio.answer, draft: vague.r.data.draft });
-    check("Real voice: answering the question makes the deal", !!r.data?.goto, r);
+    check("Real voice: answering the question reads the whole deal back", r.data?.kind === "card" && /red poster/i.test(r.data.say) && /6,000/.test(r.data.say), r);
   }
   const [take, noAmount] = await Promise.all([make(b, "take"), make(c, "noAmount")]);
   check("Real voice: 'Take 6000 from Yash' makes Yash the payer", /yash/i.test(take.deal?.payer) && take.deal.worker === "Vedant" && take.deal.sides.join() === "worker", take.r);
@@ -247,9 +247,11 @@ async function realAudio() {
 
   const status = await b.post("/api/voice", { audio: audio.status });
   check("Real voice: a question gets a status answer", status.data?.kind === "say" && /waiting|send the deal/i.test(status.data.say), status);
-  const card = (await b.post("/api/voice", { sample: true })).data.card.id;
+  let card = (await b.post("/api/voice", { sample: true })).data.card.id;
+  const had = (await b.get("/api/account")).data.deals.length;
   const but = await b.post("/api/voice/confirm", { id: card, audio: audio.but });
-  check("Real voice: 'Yes, but make it five thousand' is not a yes", but.data?.kind === "unclear", but);
+  check("Real voice: 'Yes, but make it five thousand' makes nothing, and is read back corrected", but.data?.kind === "card" && /5,000/.test(but.data.say) && (await b.get("/api/account")).data.deals.length === had, but);
+  card = but.data?.card?.id;
   const noise = Buffer.from(audio.yes, "base64");
   for (let i = 44; i + 1 < noise.length; i += 2) noise.writeInt16LE(Math.round((Math.random() - 0.5) * 8000), i);
   const quiet = await Promise.all([silence, noise.toString("base64")].map((a) => b.post("/api/voice/confirm", { id: card, audio: a })));

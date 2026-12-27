@@ -6,7 +6,7 @@ import { AccountForm } from "@/components/AccountForm";
 import { TermsList } from "@/components/TermsList";
 import { Button, ErrorNote, LinkButton, StepPage } from "@/components/ui";
 import { send } from "@/lib/browser";
-import { lastAction } from "@/lib/drafts";
+import { endOwnAction, ownAction } from "@/lib/drafts";
 import type { Part, Side } from "@/lib/types";
 import { useAccount } from "@/lib/useAccount";
 
@@ -27,7 +27,7 @@ export default function JoinPage() {
   async function answer(decline: boolean) {
     setBusy(true);
     setError("");
-    lastAction.at = Date.now() + 5_000;
+    ownAction.busy = true;
     try {
       const r = await send<{ id?: string }>(`/api/join/${token}`, { decline });
       router.push(r.id ? `/deal/${r.id}/done/joined` : "/");
@@ -35,6 +35,7 @@ export default function JoinPage() {
       setError((e as Error).message);
       setBusy(false);
     }
+    endOwnAction();
   }
 
   if (!invite)

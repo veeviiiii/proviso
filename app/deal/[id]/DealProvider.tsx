@@ -8,7 +8,7 @@ import { Progress } from "@/components/Progress";
 import { SideSwitch } from "@/components/SideSwitch";
 import { ErrorNote } from "@/components/ui";
 import { send } from "@/lib/browser";
-import { lastAction } from "@/lib/drafts";
+import { endOwnAction, ownAction } from "@/lib/drafts";
 import { nextStep, type Step } from "@/lib/steps";
 import type { DealView, Side } from "@/lib/types";
 
@@ -61,7 +61,7 @@ export function DealProvider({ id, children }: { id: string; children: React.Rea
   async function act(action: string, body: object = {}, page = path) {
     setBusy(action);
     setError({ page: "", text: "" });
-    lastAction.at = Date.now() + 60_000;
+    ownAction.busy = true;
     try {
       const d = await send<DealView>(`/api/deals/${id}/${action}`, { as, ...body });
       setDeal(d);
@@ -72,7 +72,7 @@ export function DealProvider({ id, children }: { id: string; children: React.Rea
       await load();
       return false;
     } finally {
-      lastAction.at = Date.now();
+      endOwnAction();
       setBusy("");
     }
   }

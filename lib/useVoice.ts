@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { send } from "./browser";
 import { LIMITS } from "./config";
-import { camera, dealWith, lastAction, workDrafts } from "./drafts";
+import { camera, dealWith, endOwnAction, ownAction, workDrafts } from "./drafts";
 import { NoLiveSpeech, canHearLive, hearLive } from "./ear";
 import { isGoodbye, quickCommand, soundsUnfinished, yesOrNo } from "./phrases";
 import { chime, listen, openMic, speak, type Mic } from "./recorder";
@@ -171,11 +171,10 @@ export function useVoice() {
         }
 
         go("thinking");
-        lastAction.at = Date.now() + 60_000;
+        ownAction.busy = true;
         const sending = card?.action === "submit_work" && ("answer" in said ? said.answer === "yes" : "text" in said && yesOrNo(said.text) === "yes");
         if (sending) void speak("Okay, checking it now.", nextStep());
-        const r = await ask(said, card, question);
-        lastAction.at = Date.now();
+        const r = await ask(said, card, question).finally(endOwnAction); // the page on screen reloads its data too
         if (me.signal.aborted) break;
         said = null;
         if (r.kind !== "unclear") {
@@ -185,7 +184,6 @@ export function useVoice() {
         question = r.kind === "question" || r.draft ? r : null;
         keepOpen.current = !!card;
         if (r.phone !== undefined && r.goto) dealWith.set(r.phone);
-        window.dispatchEvent(new Event("proviso:changed")); // the page on screen reloads its data
         if (r.back) router.back();
         let line = r.say;
         if (r.camera && r.goto) line = await useCamera(r.goto);
@@ -277,14 +275,16 @@ export function useVoice() {
   useEffect(() => {
     if (!on) return;
     let known: Map<string, string> | null = null;
-    const look = async () => {
+    let latest = 0;
+    const look = async (mine = false) => {
+      const turn = ++latest;
       const info = await send<AccountInfo>("/api/account").catch(() => null);
-      if (!info) return;
+      if (!info || turn !== latest || ownAction.busy) return;
       const now = new Map([
         ...info.deals.map((d) => [d.id, d.next] as const),
         ...info.incoming.map((d) => [d.token, "new"] as const),
       ]);
-      if (known && Date.now() > lastAction.at + 7_000) {
+      if (known && !mine) {
         for (const d of info.incoming) if (!known.has(d.token)) queue.current.push(`${d.from} sent you a deal: ${d.title}. Say I agree, or decline.`);
         for (const d of info.deals)
           if (known.has(d.id) && known.get(d.id) !== d.next && (d.onYou || /finished|said no/.test(d.next))) queue.current.push(`${d.title}. ${d.next}.`);
@@ -292,9 +292,14 @@ export function useVoice() {
       }
       known = now;
     };
+    const afterMine = () => void look(true);
     void look();
     const timer = setInterval(look, 4000);
-    return () => clearInterval(timer);
+    window.addEventListener("proviso:changed", afterMine);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("proviso:changed", afterMine);
+    };
   }, [on]);
 
   const useSample = () => void run(true, { sample: true });
