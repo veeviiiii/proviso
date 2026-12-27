@@ -27,29 +27,54 @@ function takeTurn() {
 
 type Piece = { text: string } | { inlineData: { mimeType: string; data: string } };
 
+const BACKUP_MODEL = "gemini-3.5-flash-lite";
+const MAIN_TIMEOUT_MS = 20_000;
+const REST_MS = 3 * 60_000;
+// After the main model fails, everyone uses the backup for a few minutes instead of waiting for it each time.
+const mainModel = ((globalThis as { __provisoMain?: { restUntil: number } }).__provisoMain ??= { restUntil: 0 });
+
 async function ask<T>(system: string, pieces: Piece[], schema: object): Promise<T> {
+  const main = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+  const backup = process.env.GEMINI_BACKUP_MODEL?.trim() || BACKUP_MODEL;
+  if (main === backup) return askModel(main, 40_000, system, pieces, schema);
+  if (Date.now() >= mainModel.restUntil) {
+    try {
+      return await askModel(main, MAIN_TIMEOUT_MS, system, pieces, schema);
+    } catch (e) {
+      if (!(e instanceof ModelDown)) throw e;
+      mainModel.restUntil = Date.now() + REST_MS;
+      console.warn(`${main} is not answering. Using ${backup} for a few minutes.`);
+    }
+  }
+  return askModel(backup, 40_000, system, pieces, schema);
+}
+
+/** The model is busy, slow or unknown, so another one may still work. */
+class ModelDown extends AppError {}
+
+async function askModel<T>(model: string, timeoutMs: number, system: string, pieces: Piece[], schema: object): Promise<T> {
   takeTurn();
   const { GoogleGenAI } = await import("@google/genai");
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!.trim() });
   let text: string | undefined;
   try {
     const res = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash",
+      model,
       contents: [{ role: "user", parts: pieces }],
       config: {
         systemInstruction: system,
         responseMimeType: "application/json",
         responseJsonSchema: schema,
-        abortSignal: AbortSignal.timeout(45_000),
+        abortSignal: AbortSignal.timeout(timeoutMs),
       },
     });
     text = res.text;
   } catch (e) {
     const status = (e as { status?: number }).status;
-    console.error("Gemini error:", status, String((e as Error)?.message).slice(0, 300));
-    if (status === 429) throw new AppError("The AI has reached its limit for now. Please try again in a minute.", 429);
+    console.error("Gemini error:", model, status, String((e as Error)?.message).slice(0, 300));
+    if (status === 429) throw new ModelDown("The AI has reached its limit for now. Please try again in a minute.", 429);
     if (status === 400 || status === 401 || status === 403) throw new AppError("The AI didn't accept the request. Please check the Gemini key.", 503);
-    throw new AppError("The AI didn't answer. Please try again.", 503);
+    throw new ModelDown("The AI didn't answer. Please try again.", 503);
   }
   try {
     return JSON.parse(text ?? "") as T;

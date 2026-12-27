@@ -1,14 +1,23 @@
 // Helpers for the check scripts: starts the built app on its own port with its own data folder.
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 export const DIST = ".next-check";
-let nextPort = 4310;
+const running = new Set();
+
+const freePort = () =>
+  new Promise((resolve) => {
+    const s = createServer().listen(0, () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
 
 export async function startApp(env = {}, dir = mkdtempSync(path.join(tmpdir(), "proviso-check-"))) {
-  const port = nextPort++;
+  const port = await freePort();
   let log = "";
   const child = spawn("npm start", {
     shell: true,
@@ -16,6 +25,7 @@ export async function startApp(env = {}, dir = mkdtempSync(path.join(tmpdir(), "
   });
   child.stdout.on("data", (d) => (log += d));
   child.stderr.on("data", (d) => (log += d));
+  running.add(child);
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; ; i++) {
     if (await fetch(base).then((r) => r.ok, () => false)) break;
@@ -31,14 +41,17 @@ export async function startApp(env = {}, dir = mkdtempSync(path.join(tmpdir(), "
       fn(db);
       writeFileSync(path.join(dir, "db.json"), JSON.stringify(db));
     },
-    stop() {
-      try {
-        if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-        else child.kill();
-      } catch {}
-    },
+    stop: () => stop(child),
     clean: () => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }),
   };
+}
+
+function stop(child) {
+  running.delete(child);
+  try {
+    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    else child.kill();
+  } catch {}
 }
 
 /** One person's browser: remembers cookies. */
@@ -73,6 +86,7 @@ export async function runGroups(groups) {
       }
     }),
   );
+  running.forEach(stop);
   console.log(failed ? `\n${failed} FAILED` : "\nAll passed");
   process.exitCode = failed ? 1 : 0;
 }

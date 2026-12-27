@@ -31,7 +31,7 @@ async function sampleFlow() {
   r = await b.post(`${url}/submit`, { as: "payer", partId: p1, link: "/demo-site/1" });
   check("The payer's key can't submit work", r.status === 403, r);
 
-  const bad = ["http://localhost", "http://192.168.1.1", "http://127.0.0.1:" + app.port + "/demo-site/2", "http://[::1]/", "http://2130706433/", "http://[::ffff:10.0.0.1]/", "http://169.254.169.254/", "file:///c:/windows/win.ini", "http://127.0.0.1.nip.io/", "https://httpbin.org/redirect-to?url=http%3A%2F%2F127.0.0.1%2F"];
+  const bad = ["http://localhost", "http://192.168.1.1", "http://127.0.0.1:" + app.port + "/demo-site/2", "http://[::1]/", "http://2130706433/", "http://[::ffff:10.0.0.1]/", "http://169.254.169.254/", "file:///c:/windows/win.ini", "http://127.0.0.1.nip.io/"];
   for (const link of bad) {
     r = await b.post(`${url}/submit`, { as: "worker", partId: p1, link });
     check(`Refused as evidence: ${link}`, r.status === 400 && /public web page/.test(r.error), r);
@@ -115,4 +115,16 @@ async function oneHoldFails() {
   app.clean();
 }
 
-await runGroups([sampleFlow, lateAndRestart, realStripe, oneHoldFails]);
+async function redirect() {
+  // example.com is answered inside the test app with a redirect to a private address.
+  const app = await startApp({ NODE_OPTIONS: "--import " + pathToFileURL("scripts/lib/fake-redirect.mjs").href });
+  const b = browser(app.base);
+  const id = await makeDeal(b);
+  const deal = (await b.post(`/api/deals/${id}/fund`, { as: "payer" })).data;
+  const r = await b.post(`/api/deals/${id}/submit`, { as: "worker", partId: deal.parts[0].id, link: "http://example.com/" });
+  check("A public link that redirects to a private address is refused", /public web page/.test(r.error) && app.log().includes("fake redirect sent"), r);
+  app.stop();
+  app.clean();
+}
+
+await runGroups([redirect, sampleFlow, lateAndRestart, realStripe, oneHoldFails]);
