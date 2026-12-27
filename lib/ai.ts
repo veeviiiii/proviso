@@ -161,21 +161,22 @@ const NO_KEY = () => new AppError("This needs the AI key, which isn't set up yet
 /** Reads the chat out of screenshots. `me` is the person whose phone it is. */
 export async function readScreenshots(images: PhotoEvidence[], me: string): Promise<string> {
   if (aiMode() === "sample") throw NO_KEY();
-  const { chat } = await ask<{ chat: string }>(
+  const { messages } = await ask<{ messages: { name: string; text: string }[] }>(
     `You copy the messages out of screenshots of a chat, usually WhatsApp.
 ${DATA_RULE}
 Rules:
-- One message per line, in order, as "Name: message". Copy the words exactly, in the same language and spelling. Don't translate, fix or shorten.
+- One entry per message, in order. name is who sent it. text is the words. Copy them exactly, in the same language and spelling. Don't translate, fix or shorten.
 - Messages on the right were sent by the phone's owner, whose name is given. Messages on the left are from the person named at the top of the screen, or named above the message in a group.
 - If screenshots overlap, write each message only once. Leave out times, ticks and system notices.
-- If there is no chat in the images, return "".`,
+- If there is no chat in the images, return no messages.`,
     [
       { text: `The phone's owner is ${me}.` },
       ...images.map((i) => ({ inlineData: { mimeType: i.mimeType, data: i.bytes.toString("base64") } })),
     ],
-    obj({ chat: str }),
+    obj({ messages: { type: "array", items: obj({ name: str, text: str }) } }),
   );
-  return String(chat ?? "").trim();
+  const flat = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
+  return (messages ?? []).map((m) => `${flat(m.name)}: ${flat(m.text)}`).join("\n");
 }
 
 export const VOICE_ACTIONS = ["new_deal", "hold_money", "submit_work", "pay_part", "keep_holding", "status", "none"] as const;

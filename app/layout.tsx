@@ -4,12 +4,17 @@ import { connection } from "next/server";
 import { ModeBar } from "@/components/ModeBar";
 import { Voice } from "@/app/Voice";
 import { aiMode } from "@/lib/ai";
-import { APP_NAME, TAGLINE } from "@/lib/config";
+import { APP_COLOUR, APP_NAME, TAGLINE } from "@/lib/config";
 import { paymentMode } from "@/lib/stripe";
 import "./globals.css";
 
-export const metadata: Metadata = { title: `${APP_NAME}: ${TAGLINE}`, description: TAGLINE };
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const metadata: Metadata = { 
+  title: `${APP_NAME}: ${TAGLINE}`,
+  description: TAGLINE,
+  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "black" },
+  other: { "apple-mobile-web-app-capable": "yes" }, // older iPhones only know this name
+};
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: APP_COLOUR };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   await connection(); // keys are read when the app runs, not when it is built
