@@ -1,10 +1,15 @@
 *{box-sizing:border-box;margin:0}
-:root{--ink:#14121b;--ink2:#1d1a27;--paper:#eef0f6;--card:#ffffffb8;--white:#fff;--text:#14121b;--muted:#5d5a6b;--line:#14121b14;--key:#6d4aff;--key-soft:#6d4aff1a;--paid:#0f8a57;--paid-soft:#0f8a571c;--wait:#a35b00;--wait-soft:#a35b0018;--r:22px}
-body{font:16px/1.5 "Figtree",system-ui,"Segoe UI",sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;overflow-x:hidden}
-a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
-:focus-visible{outline:2px solid var(--key);outline-offset:3px}
-.num{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:999px;font-weight:600}
-.logo{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:18px}.logo svg{width:26px;height:26px}
-.rough{position:fixed;left:12px;bottom:12px;z-index:90;font-size:12px;background:#000c;color:#fff;border-radius:999px;padding:6px 12px}
-.rough a{text-decoration:underline}
+:root{--ink:#0b0b0d;--ink2:#141417;--ink3:#1d1d21;--ink4:#29292f;--on:#f1f0f4;--on2:#aeadb6;--on3:#85848e;--page:#e6e6ea;--sheet:#f6f6f8;--text:#17171a;--text2:#515159;--text3:#6a6a73;--key:#6a48f2;--key-l:#b4a2ff;--paid:#0c7a4d;--paid-l:#5fdca4;--line:#17171a1a;--lined:#ffffff17;--ease:cubic-bezier(.22,1,.36,1)}
+body{font:400 16px/1.5 "Anek Latin",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid var(--key-l);outline-offset:3px}
+.wide{font-stretch:125%;font-weight:560;letter-spacing:-.03em;line-height:1.02;text-wrap:balance}
+.amt{font-family:"Rozha One",serif;font-weight:400;letter-spacing:0;line-height:1;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;white-space:nowrap;border-radius:12px;font-weight:560;transition:background-color .15s,transform .15s}.btn:active{transform:scale(.98)}
+.logo{display:inline-flex;align-items:center;gap:10px;font-weight:620;font-stretch:115%;font-size:18px;letter-spacing:-.01em}.logo svg{width:20px;height:26px}
+/* a coin seen from the side: ridged edge, light on top */
+.edge{display:block;height:8px;border-radius:2.5px;background:linear-gradient(#ffffff59,#fff0 30%,#0000 60%,#00000059),repeating-linear-gradient(90deg,#0000 0 2px,#00000038 2px 3px),var(--c,#3a3942)}
+.rough{position:fixed;left:12px;bottom:12px;z-index:90;font-size:13px;background:#000;color:#fff;border-radius:8px;padding:5px 10px}.rough a{text-decoration:underline}
+/* glass is only the frame. Words always sit on a solid plate inside it. */
+.frame{position:fixed;padding:7px;border-radius:20px}.plate{border-radius:13px;height:100%}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
