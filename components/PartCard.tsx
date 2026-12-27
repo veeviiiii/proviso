@@ -1,5 +1,5 @@
 import { formatPaise } from "@/lib/money";
-import type { Part, PartStatus, Side } from "@/lib/types";
+import type { Part, PartStatus, Side, Work } from "@/lib/types";
 import { SubmitBox } from "./SubmitBox";
 import { Button, ErrorNote } from "./ui";
 
@@ -24,11 +24,13 @@ type Props = {
   simulated: boolean;
   busy: boolean;
   error: string;
-  onSubmit: (link: string, note: string) => void;
+  photoUrl: string;
+  readPhoto: (file: File) => Promise<string>;
+  onSubmit: (work: Work) => void;
   onDecide: (decision: "pay" | "hold") => void;
 };
 
-export function PartCard({ number, part, as, payer, worker, simulated, busy, error, onSubmit, onDecide }: Props) {
+export function PartCard({ number, part, as, payer, worker, simulated, busy, error, photoUrl, readPhoto, onSubmit, onDecide }: Props) {
   const { verdict, submission } = part;
   const checking = part.status === "CHECKING" || (busy && part.status === "HELD");
   return (
@@ -58,7 +60,7 @@ export function PartCard({ number, part, as, payer, worker, simulated, busy, err
 
       {checking && (
         <p role="status" className="font-medium text-held">
-          {submission && part.status === "CHECKING" ? submission.step : "Opening the link"}…
+          {submission && part.status === "CHECKING" ? submission.step : "Sending your work"}…
         </p>
       )}
 
@@ -97,13 +99,14 @@ export function PartCard({ number, part, as, payer, worker, simulated, busy, err
 
       {submission && !checking && (
         <p className="text-sm text-muted">
-          Checked: {submission.link}, sent {when(submission.at)}
+          Checked: {submission.photo ? "a photo" : submission.link}, sent {when(submission.at)}
           {submission.note && `. Note: “${submission.note}”`}
         </p>
       )}
+      {submission?.photo && <img src={photoUrl} alt={`Photo sent by ${worker}`} className="max-h-72 rounded-lg" />}
       {error ? <ErrorNote>{error}</ErrorNote> : !checking && part.message && <ErrorNote>{part.message}</ErrorNote>}
 
-      {as === "worker" && part.status === "HELD" && !checking && <SubmitBox onSubmit={onSubmit} />}
+      {as === "worker" && part.status === "HELD" && !checking && <SubmitBox onSubmit={onSubmit} readPhoto={readPhoto} />}
       {part.holdId && (
         <p className="text-xs text-muted">
           {simulated ? "Simulated hold" : "Stripe test hold"}: {part.holdId}

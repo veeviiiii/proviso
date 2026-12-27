@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { aiMode, judge, readChat, type ReadResult } from "./ai";
 import { LIMITS, isSampleChat } from "./config";
-import { openLink } from "./evidence";
+import { openLink, readImage } from "./evidence";
 import { isLate, payablePaise } from "./money";
-import { readDb, withLock } from "./store";
+import { deletePhoto, readDb, readPhoto, savePhoto, withLock } from "./store";
 import * as stripe from "./stripe";
 import { AppError, type Db, type Deal, type DealView, type Part, type Side, type Verdict } from "./types";
 
@@ -140,20 +140,30 @@ async function cancelAll(deal: Deal, holds: string[]) {
   deal.strayHolds = all.filter((_, i) => done[i].status === "rejected");
 }
 
-/** The worker hands in a link. The AI runs outside the lock; money moves inside it. */
-export async function submitWork(id: string, key: string, partId: string, linkInput: unknown, noteInput: unknown) {
-  const link = typeof linkInput === "string" ? linkInput.trim() : "";
-  const note = typeof noteInput === "string" ? noteInput.trim().slice(0, LIMITS.noteChars) : "";
-  if (!link || link.length > 2000) throw new AppError("Please add a link to the finished work.");
+/** The worker hands in a link or a photo. The AI runs outside the lock; money moves inside it. */
+export async function submitWork(id: string, key: string, partId: string, work: { link?: unknown; photo?: unknown; note?: unknown }) {
+  const photo = work.photo ? readImage(work.photo) : null;
+  const link = !photo && typeof work.link === "string" ? work.link.trim() : "";
+  const note = typeof work.note === "string" ? work.note.trim().slice(0, LIMITS.noteChars) : "";
+  if (!photo && (!link || link.length > 2000)) throw new AppError("Please add a link or a photo of the finished work.");
 
   const submissionId = randomUUID();
+  let oldPhoto = "";
   const requirement = await withLock((db) => {
     const deal = findDeal(db, id);
     requireKey(deal, "worker", key);
     const part = findPart(deal, partId);
     if (part.status !== "HELD") throw new AppError(whyNotSubmittable(deal, part), 409);
     part.status = "CHECKING";
-    part.submission = { id: submissionId, link, note, at: new Date().toISOString(), step: "Opening the link" };
+    if (part.submission?.photo) oldPhoto = part.submission.id;
+    part.submission = {
+      id: submissionId,
+      link,
+      photo: photo?.mimeType,
+      note,
+      at: new Date().toISOString(),
+      step: photo ? "Opening the photo" : "Opening the link",
+    };
     part.verdict = part.message = undefined;
     return part.requirement;
   });
@@ -168,11 +178,13 @@ export async function submitWork(id: string, key: string, partId: string, linkIn
 
   let verdict: Verdict;
   try {
-    const page = await openLink(link);
+    if (photo) await savePhoto(submissionId, photo.bytes);
+    if (oldPhoto) await deletePhoto(oldPhoto);
+    const proof = photo ?? (await openLink(link));
     await update((_, part) => {
       part.submission!.step = "Comparing it with the deal";
     });
-    verdict = await judge(requirement, page, note);
+    verdict = await judge(requirement, proof, note);
   } catch (e) {
     if (!(e instanceof AppError)) console.error("Check failed:", e);
     const message = e instanceof AppError ? e.message : "The check didn't finish. Please try again.";
@@ -245,5 +257,25 @@ export function decide(id: string, key: string, partId: string, decision: unknow
       part.status = "HELD";
       part.message = `${deal.payer} looked at it and wants more before paying.`;
     } else throw new AppError("Please choose to pay or to keep holding.");
+  });
+}
+
+/** The photo for a part, for the two people in the deal. */
+export async function viewPhoto(id: string, submissionId: string) {
+  const deal = findDeal(await readDb(), id);
+  const sent = deal.parts.find((p) => p.submission?.id === submissionId)?.submission;
+  if (!sent?.photo) throw new AppError("We couldn't find that photo.", 404);
+  return { mimeType: sent.photo, bytes: await readPhoto(submissionId) };
+}
+
+/** Demo only: moves the deadline into the past so the late cut can be shown. */
+export function makeLate(id: string, key: string) {
+  return withLock((db) => {
+    const deal = findDeal(db, id);
+    requireKey(deal, "payer", key);
+    if (!deal.sample) throw new AppError("This only works on the sample deal.", 403);
+    const parts = deal.parts.filter((p) => p.status === "HELD" && p.dueAt && !isLate(p.dueAt, new Date().toISOString()));
+    if (!parts.length) throw new AppError("There is no held part with a deadline to make late.", 409);
+    for (const p of parts) p.dueAt = new Date(Date.now() - 3_600_000).toISOString();
   });
 }

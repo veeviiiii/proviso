@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Db } from "./types";
 
@@ -38,6 +38,17 @@ export async function readDb(): Promise<Db> {
   );
   return shared.loading;
 }
+
+const photoFile = (id: string) => {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("Bad photo id");
+  return path.join(dataDir(), "photos", id);
+};
+export async function savePhoto(id: string, bytes: Buffer) {
+  await mkdir(path.join(dataDir(), "photos"), { recursive: true });
+  await writeFile(photoFile(id), bytes);
+}
+export const readPhoto = (id: string) => readFile(photoFile(id));
+export const deletePhoto = (id: string) => rm(photoFile(id), { force: true });
 
 async function save(db: Db) {
   const tmp = file() + ".tmp";

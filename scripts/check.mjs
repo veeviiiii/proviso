@@ -51,6 +51,18 @@ async function sampleFlow() {
   check("/demo-site/2 on time pays Rs 3,000, and amounts sent by the browser are ignored", r.data?.parts[1].paidPaise === 300000, r);
   r = await b.post("/api/deals", { chat: "hello" });
   check("Another chat in sample mode gets a clear message", r.status === 503 && /sample chat/.test(r.error), r);
+
+  const late = await makeDeal(b);
+  const lateUrl = `/api/deals/${late}`;
+  await b.post(`${lateUrl}/fund`, { as: "payer" });
+  check("The worker can't use Make it late", (await b.post(`${lateUrl}/late`, { as: "worker" })).status === 403);
+  r = await b.post(`${lateUrl}/late`, { as: "payer" });
+  r = await b.post(`${lateUrl}/submit`, { as: "worker", partId: r.data.parts[1].id, link: "/demo-site/2" });
+  check("Make it late: Rs 3,000 part pays Rs 2,400", r.data?.parts[1].paidPaise === 240000, r);
+  r = await b.post(`${lateUrl}/submit`, { as: "worker", partId: r.data.parts[0].id, photo: "data:image/png;base64,aGVsbG8=" });
+  check("A file that isn't a photo is refused", r.status === 400 && /photo/.test(r.error), r);
+  r = await b.post(`${lateUrl}/submit`, { as: "worker", partId: "x", photo: "A".repeat(6_100_000) });
+  check("A huge upload is refused", r.status === 413, r);
   app.stop();
   app.clean();
 }

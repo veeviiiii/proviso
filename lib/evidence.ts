@@ -8,6 +8,23 @@ import { demoPages } from "./demo-site";
 import { AppError } from "./types";
 
 export type PageEvidence = { url: string; text: string };
+export type PhotoEvidence = { mimeType: string; bytes: Buffer };
+
+/** Accepts a base64 image from the browser. The type comes from the bytes, not from what the browser claims. */
+export function readImage(input: unknown): PhotoEvidence {
+  if (typeof input !== "string") throw new AppError("Please choose a photo.");
+  const bytes = Buffer.from(input.replace(/^data:[^,]*,/, ""), "base64");
+  if (bytes.length > LIMITS.photoMaxBytes) throw new AppError("That photo is too big. Please choose one under 4 MB.", 413);
+  const mimeType = bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+    ? "image/jpeg"
+    : bytes.subarray(0, 4).toString("latin1") === "\x89PNG"
+      ? "image/png"
+      : bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WEBP"
+        ? "image/webp"
+        : "";
+  if (!mimeType) throw new AppError("That file isn't a photo we can read. Please use a JPG, PNG or WebP image.");
+  return { mimeType, bytes };
+}
 
 const REFUSED = "That link isn't a public web page. Please use a public http or https address.";
 

@@ -11,6 +11,7 @@ export const LIMITS = {
   aiCallsPerMinute: 10,
   linkTimeoutMs: 8_000,
   linkMaxBytes: 1_000_000,
+  photoMaxBytes: 4_000_000,
 };
 
 export const SAMPLE_CHAT = `Rahul: Bhai Sharma Sweets ki website banani hai, kitna loge?

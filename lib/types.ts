@@ -4,11 +4,14 @@ export type Verdict = { verdict: "met" | "not_met" | "unsure"; reason: string; m
 
 export type Submission = {
   id: string;
-  link: string;
+  link: string; // empty when a photo was sent
+  photo?: string; // image type, when a photo was sent
   note: string;
   at: string; // set by the server; decides whether work was late
   step: string; // what the check is doing right now
 };
+
+export type Work = { link?: string; photo?: string; note: string };
 
 export type Part = {
   id: string;

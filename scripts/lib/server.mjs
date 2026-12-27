@@ -7,6 +7,7 @@ import path from "node:path";
 
 export const DIST = ".next-check";
 const running = new Set();
+const logs = [];
 
 const freePort = () =>
   new Promise((resolve) => {
@@ -23,8 +24,7 @@ export async function startApp(env = {}, dir = mkdtempSync(path.join(tmpdir(), "
     shell: true,
     env: { ...process.env, STRIPE_SECRET_KEY: "", GEMINI_API_KEY: "", DIST_DIR: DIST, ...env, PORT: String(port), DATA_DIR: dir },
   });
-  child.stdout.on("data", (d) => (log += d));
-  child.stderr.on("data", (d) => (log += d));
+  for (const out of [child.stdout, child.stderr]) out.on("data", (d) => ((log += d), logs.push(String(d))));
   running.add(child);
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; ; i++) {
@@ -86,7 +86,9 @@ export async function runGroups(groups) {
       }
     }),
   );
-  running.forEach(stop);
+  running.forEach((child) => stop(child));
+  const aiErrors = logs.join("").match(/Gemini error:.*/g) ?? [];
+  if (aiErrors.length) console.log("\nAI errors seen (retried where possible):\n  " + aiErrors.map((l) => l.slice(0, 60) + (/"quotaId.*/.exec(l)?.[0] ?? "")).join("\n  "));
   console.log(failed ? `\n${failed} FAILED` : "\nAll passed");
   process.exitCode = failed ? 1 : 0;
 }

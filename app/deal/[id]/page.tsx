@@ -7,8 +7,8 @@ import { MoneyBar } from "@/components/MoneyBar";
 import { PartCard } from "@/components/PartCard";
 import { SideSwitch } from "@/components/SideSwitch";
 import { Button, ErrorNote } from "@/components/ui";
-import { send } from "@/lib/browser";
-import { formatPaise } from "@/lib/money";
+import { send, shrinkPhoto } from "@/lib/browser";
+import { formatPaise, isLate } from "@/lib/money";
 import type { DealView, Side } from "@/lib/types";
 
 export default function DealPage() {
@@ -56,6 +56,9 @@ export default function DealPage() {
   const total = deal.parts.reduce((sum, p) => sum + p.amountPaise, 0);
   const draft = deal.parts.some((p) => p.status === "DRAFT");
 
+  const canMakeLate =
+    deal.sample && as === "payer" && deal.parts.some((p) => p.status === "HELD" && p.dueAt && !isLate(p.dueAt, new Date().toISOString()));
+
   return (
     <div className="space-y-6">
       <div>
@@ -90,6 +93,15 @@ export default function DealPage() {
         </section>
       )}
 
+      {canMakeLate && (
+        <div className="space-y-2">
+          <Button quiet disabled={!!busy} onClick={() => act("late")}>
+            Make it late (demo)
+          </Button>
+          {error?.where === "late" && <ErrorNote>{error.text}</ErrorNote>}
+        </div>
+      )}
+
       <section className="space-y-4">
         <h2 className="text-lg font-semibold">Parts of the deal</h2>
         {deal.parts.map((part, i) => (
@@ -103,7 +115,9 @@ export default function DealPage() {
             simulated={deal.payMode === "simulated"}
             busy={busy === part.id}
             error={error?.where === part.id ? error.text : ""}
-            onSubmit={(link, note) => act("submit", { partId: part.id, link, note }, part.id)}
+            photoUrl={part.submission?.photo ? `/api/deals/${id}/photo/${part.submission.id}` : ""}
+            readPhoto={shrinkPhoto}
+            onSubmit={(work) => act("submit", { partId: part.id, ...work }, part.id)}
             onDecide={(decision) => act("decide", { partId: part.id, decision }, part.id)}
           />
         ))}
