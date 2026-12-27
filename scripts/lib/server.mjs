@@ -1,0 +1,80 @@
+// Helpers for the check scripts: starts the built app on its own port with its own data folder.
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+export const DIST = ".next-check";
+let nextPort = 4310;
+
+export async function startApp(env = {}, dir = mkdtempSync(path.join(tmpdir(), "proviso-check-"))) {
+  const port = nextPort++;
+  let log = "";
+  const child = spawn("npm start", {
+    shell: true,
+    env: { ...process.env, STRIPE_SECRET_KEY: "", GEMINI_API_KEY: "", DIST_DIR: DIST, ...env, PORT: String(port), DATA_DIR: dir },
+  });
+  child.stdout.on("data", (d) => (log += d));
+  child.stderr.on("data", (d) => (log += d));
+  const base = `http://127.0.0.1:${port}`;
+  for (let i = 0; ; i++) {
+    if (await fetch(base).then((r) => r.ok, () => false)) break;
+    if (i > 80) throw new Error("App did not start:\n" + log);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return {
+    base, dir, port,
+    log: () => log,
+    db: () => JSON.parse(readFileSync(path.join(dir, "db.json"), "utf8")),
+    editDb(fn) {
+      const db = this.db();
+      fn(db);
+      writeFileSync(path.join(dir, "db.json"), JSON.stringify(db));
+    },
+    stop() {
+      try {
+        if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+        else child.kill();
+      } catch {}
+    },
+    clean: () => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }),
+  };
+}
+
+/** One person's browser: remembers cookies. */
+export function browser(base) {
+  let cookie = "";
+  const call = async (url, body, headers = {}) => {
+    const res = await fetch(base + url, {
+      method: body ? "POST" : "GET",
+      headers: { cookie, ...(body ? { "content-type": "application/json" } : {}), ...headers },
+      body: body && JSON.stringify(body),
+    });
+    for (const c of res.headers.getSetCookie()) cookie = c.split(";")[0];
+    const data = await res.json().catch(() => null);
+    return { status: res.status, data, error: data?.error };
+  };
+  return { get: (u) => call(u), post: (u, b) => call(u, b), cookie: () => cookie };
+}
+
+let failed = 0;
+export const check = (name, ok, detail = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "  -> " + (typeof detail === "string" ? detail : JSON.stringify(detail))}`);
+};
+
+export async function runGroups(groups) {
+  await Promise.all(
+    groups.map(async (g) => {
+      try {
+        await g();
+      } catch (e) {
+        check(g.name + " finished", false, e.stack);
+      }
+    }),
+  );
+  console.log(failed ? `\n${failed} FAILED` : "\nAll passed");
+  process.exitCode = failed ? 1 : 0;
+}
+
+export const SAMPLE = readFileSync("lib/config.ts", "utf8").match(/SAMPLE_CHAT = `([\s\S]*?)`/)[1];

@@ -1,0 +1,17 @@
+export function ChatCard({ chat, quotes }: { chat: string; quotes: string[] }) {
+  return (
+    <section>
+      <h2 className="text-lg font-semibold">The chat</h2>
+      <div className="mt-3 space-y-1 rounded-lg border border-line bg-surface p-4">
+        {chat.split("\n").map((line, i) => {
+          const used = quotes.some((q) => line.includes(q));
+          return (
+            <p key={i} className={used ? "border-l-2 border-held pl-3" : "pl-3.5 text-muted"}>
+              {line}
+            </p>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

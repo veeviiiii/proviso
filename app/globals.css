@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* Every colour in the app lives here. */
+:root {
+  --bg: #150b2e; /* page */
+  --surface: #221442; /* cards and inputs */
+  --border: #3a2a66;
+  --text: #f5f2ff;
+  --muted: #b9aedb;
+  --primary: #6d4aff; /* buttons, with white text */
+  --draft: #4a3b73;
+  --held: #9b84ff;
+  --paid: #3ddc97;
+  --error: #ff7a90;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-draft: var(--draft);
+  --color-held: var(--held);
+  --color-paid: var(--paid);
+  --color-error: var(--error);
+  --font-sans: "Inter", system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 2px solid var(--held);
+  outline-offset: 2px;
+}
+button:not(:disabled) {
+  cursor: pointer;
+}
