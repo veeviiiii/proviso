@@ -16,7 +16,7 @@ Needs Node 22 or newer. It runs as one Node server.
 |---|---|
 | `STRIPE_SECRET_KEY` | Stripe **test** key. Without it, payments are simulated and labelled so. Live keys are refused. |
 | `GEMINI_API_KEY` | Without it, only the sample chat, sample pages and sample sentence work. |
-| `GEMINI_MODEL` | Main AI model. Default `gemini-3.8-flash`. If it is busy, two lighter models take over. |
+| `GEMINI_MODEL` | Main AI model. Default `gemini-3.8-flash`. If it is busy or slow, two lighter models are asked too. |
 | `DATA_DIR` | Folder for `db.json` and photos. Default `./data`. Keep it on a disk that survives restarts. |
 | `PORT` | Set by the host. Default 3000. |
 

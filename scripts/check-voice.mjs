@@ -266,6 +266,23 @@ async function realAudio() {
   for (const a of [app, app2, app3]) a.stop(), a.clean();
 }
 
+/** Google can be busy or silent. The app asks another model instead of giving up. */
+async function busyAi() {
+  const start = (FAKE_TROUBLE) => startApp({ GEMINI_API_KEY: "fake", GEMINI_MODEL: "gemini-3.5-flash-lite", FAKE_TROUBLE, NODE_OPTIONS: "--import " + pathToFileURL("scripts/lib/fake-gemini.mjs").href });
+  const chat = "Vedant: 500 for a poster\nAkshat: ok =>" + JSON.stringify({ problem: "", title: "Poster", payer: "Vedant", worker: "Akshat", parts: [{ title: "Poster", requirement: "A poster", quote: "500 for a poster", amount_rupees: 500, due_at: "", late_percent: 0 }] });
+  const [some, all] = await Promise.all([start("busy,hang"), start("busy,busy,busy,busy")]);
+  const [a, b] = [browser(some.base), browser(all.base)];
+  await Promise.all([a.register("Vedant"), b.register("Vedant")]);
+  const from = Date.now();
+  const [r, down] = await Promise.all([a.post("/api/deals", { chat }), b.post("/api/deals", { chat })]);
+  check("One model busy and the next silent: the deal is still read within 9 seconds", !!r.data?.id && Date.now() - from < 9000, [r, Date.now() - from]);
+  check("Every model busy: a friendly message, not a crash", down.status === 503 && /didn't answer/.test(down.error), down);
+  for (const app of [some, all]) {
+    app.stop();
+    app.clean();
+  }
+}
+
 /** The sentence that once went wrong, several times over. */
 async function sides() {
   process.loadEnvFile(".env.local");
@@ -287,4 +304,4 @@ async function sides() {
 }
 
 const real = process.argv.includes("real");
-await runGroups(process.argv.includes("sides") ? [sides] : real ? [realAudio] : [rules, yesNo, managing, handsFree, expiry, sampleMode]);
+await runGroups(process.argv.includes("sides") ? [sides] : real ? [realAudio] : [rules, yesNo, managing, handsFree, expiry, sampleMode, busyAi]);

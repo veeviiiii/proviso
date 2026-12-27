@@ -12,7 +12,8 @@ import { AccountProvider } from "@/lib/useAccount";
 import "./globals.css";
 
 // Sets the colours before anything is drawn: what was chosen last, or what the device uses.
-const THEME = `try{var t=localStorage.getItem("proviso-theme")}catch(e){}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")`;
+// Embarko puts its own badge in the bottom left corner, so there our buttons sit just above it.
+const THEME = `try{var t=localStorage.getItem("proviso-theme")}catch(e){}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");if(/\\.embarko\\.app$/.test(location.hostname))document.documentElement.dataset.badge=""`;
 
 export const metadata: Metadata = { 
   title: `${APP_NAME}: ${TAGLINE}`,

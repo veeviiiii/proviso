@@ -31,51 +31,50 @@ if (process.env.GEMINI_API_KEY?.trim()) void loadGemini();
 
 type Piece = { text: string } | { inlineData: { mimeType: string; data: string } };
 
-// Tried in order. Each model has its own free quota at Google, so a different one often works when the first is full.
-const BACKUP_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
-const MAIN_TIMEOUT_MS = 8_000;
-const BACKUP_TIMEOUT_MS = 20_000;
+// Tried in order, then once more. Each model has its own free quota at Google, so a different one often works when the first is full or busy.
+const LIGHT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const SLOW_MS = 5_000;
+const HURRY_MS = 1_800; // the light models usually answer in under a second
 const REST_MS = 10 * 60_000;
-// After the main model fails, everyone uses the backups for a few minutes instead of waiting for it each time.
+// After the main model fails, everyone uses the light ones for a few minutes instead of waiting for it each time.
 const mainModel = ((globalThis as { __provisoMain?: { restUntil: number } }).__provisoMain ??= { restUntil: 0 });
 
-/** `quick` is for someone waiting mid-conversation: if one model hasn't answered soon, a second one is asked too, and the first answer wins. */
+/** If a model fails or is slow, the next one is asked too, and the first answer wins. `quick` is for someone waiting mid-conversation. */
 async function ask<T>(system: string, pieces: Piece[], schema: object, quick = false): Promise<T> {
-  if (quick) return askQuickly<T>(system, pieces, schema);
   const main = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
-  const backups = BACKUP_MODELS.filter((m) => m !== main);
-  const resting = Date.now() < mainModel.restUntil;
-  const models = BACKUP_MODELS.includes(main) || !resting ? [main, ...backups] : backups;
-  for (const [i, model] of models.entries()) {
-    try {
-      return await askModel<T>(model, BACKUP_MODELS.includes(model) ? BACKUP_TIMEOUT_MS : MAIN_TIMEOUT_MS, system, pieces, schema);
-    } catch (e) {
-      if (!(e instanceof ModelDown) || i === models.length - 1) throw e;
-      if (model === main) mainModel.restUntil = Date.now() + REST_MS;
-      console.warn(`${model} is not answering. Using ${models[i + 1]}.`);
-    }
-  }
-  throw new AppError("The AI didn't answer. Please try again.", 503);
-}
-
-const HURRY_MS = 1_800;
-async function askQuickly<T>(system: string, pieces: Piece[], schema: object): Promise<T> {
-  // The light models answer in under a second. If the main model is one of them, it goes first.
-  const main = process.env.GEMINI_MODEL?.trim() ?? "";
-  const [FAST, SPARE] = [...BACKUP_MODELS].sort((a, b) => Number(b === main) - Number(a === main));
+  const light = [...LIGHT_MODELS].sort((a, b) => Number(b === main) - Number(a === main));
+  const skipMain = quick || light.includes(main) || Date.now() < mainModel.restUntil;
+  const models = [...(skipMain ? [] : [main]), ...light, ...light];
   await loadGemini();
-  const first = askModel<T>(FAST, 12_000, system, pieces, schema);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const slow = new Promise<"slow">((r) => (timer = setTimeout(() => r("slow"), HURRY_MS)));
-  const early = await Promise.race([first.then((value) => ({ value }), (error) => ({ error })), slow]);
-  clearTimeout(timer);
-  if (early !== "slow") {
-    if ("value" in early) return early.value;
-    if (!(early.error instanceof ModelDown)) throw early.error;
-  }
-  const second = askModel<T>(SPARE, 12_000, system, pieces, schema);
-  return Promise.any([first, second]).catch((e: AggregateError) => {
-    throw e.errors.at(-1);
+  return new Promise<T>((resolve, reject) => {
+    let next = 0;
+    let open = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const askNext = () => {
+      clearTimeout(timer);
+      const model = models[next++];
+      open++;
+      if (next < models.length) timer = setTimeout(askNext, quick && next === 1 ? HURRY_MS : SLOW_MS);
+      askModel<T>(model, quick ? 12_000 : 20_000, system, pieces, schema).then(
+        (answer) => {
+          next = models.length;
+          clearTimeout(timer);
+          resolve(answer);
+        },
+        (e) => {
+          open--;
+          const down = e instanceof ModelDown;
+          if (down && model === main) mainModel.restUntil = Date.now() + REST_MS;
+          if (down && next < models.length) {
+            console.warn(`${model} is not answering. Using ${models[next]}.`);
+            return askNext();
+          }
+          clearTimeout(timer);
+          if (!open) reject(e);
+        },
+      );
+    };
+    askNext();
   });
 }
 

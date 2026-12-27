@@ -37,22 +37,24 @@ a.ticket-wrap:active { transform: scale(0.985); }
 .wk:hover .tip, .wk:focus-visible .tip { opacity: 1; transform: none; }
 
 /* phone bar, with a hump that holds the voice button */
-.dock { position: fixed; z-index: 40; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); height: 80px; color: var(--on-wallet-2); filter: drop-shadow(0 10px 18px #0005); }
+.dock { position: fixed; z-index: 40; left: 10px; right: 10px; bottom: calc(var(--lift, 0px) + 10px + env(safe-area-inset-bottom)); height: 80px; color: var(--on-wallet-2); filter: drop-shadow(0 10px 18px #0005); }
 .dock > svg { position: absolute; inset: 0; width: 100%; height: 100%; } .dock path { fill: var(--wallet-2); stroke: none; } .dock a path { fill: none; stroke: currentColor; }
 .dock > div { position: absolute; inset: 18px 6px 0; display: grid; grid-template-columns: 1fr 1fr 78px 1fr 1fr; place-items: center; }
 .dock a { position: relative; display: grid; place-items: center; font-size: 13px; line-height: 1.3; min-height: 52px; width: 100%; align-content: center; gap: 2px; } .dock a[aria-current] { color: var(--on-primary); font-weight: 600; }
 .dock a b { position: absolute; top: 5px; right: calc(50% - 18px); width: 9px; height: 9px; border-radius: 50%; background: var(--coin-held); }
 
+[data-badge] { --lift: 44px; } /* room for the Embarko badge */
+
 /* Voice: a quiet line in the sidebar, the round button in the phone bar, or a small circle on the front page */
-.mic { position: fixed; z-index: 45; display: flex; align-items: center; gap: 12px; left: calc(max(2rem, (100vw - 1440px) / 2 + 2rem) - 8px); bottom: 24px; min-height: 44px; padding: 0 14px 0 12px; border-radius: 12px; font-weight: 500; color: var(--muted); transition: background-color 0.2s, color 0.2s, transform 0.35s var(--ease); } .mic:hover { background: var(--raised); color: var(--text); }
+.mic { position: fixed; z-index: 45; display: flex; align-items: center; gap: 12px; left: calc(max(2rem, (100vw - 1440px) / 2 + 2rem) - 8px); bottom: calc(var(--lift, 0px) + 24px); min-height: 44px; padding: 0 14px 0 12px; border-radius: 12px; font-weight: 500; color: var(--muted); transition: background-color 0.2s, color 0.2s, transform 0.35s var(--ease); } .mic:hover { background: var(--raised); color: var(--text); }
 .mic[data-awake] svg { color: var(--held); }
 .mic[data-solo] { position: relative; left: 0; bottom: 0; width: 44px; padding: 0; justify-content: center; color: var(--text); }
 .mic[data-solo] span { position: absolute; right: 0; top: calc(100% + 14px); white-space: nowrap; padding: 6px 12px; border-radius: 9px; background: var(--strong); color: var(--on-strong); opacity: 0; transform: translateY(-6px); transition: 0.2s var(--ease); pointer-events: none; } .mic[data-solo]:is(:hover, :focus-visible) span { opacity: 1; transform: none; }
-.voice { position: fixed; z-index: 46; left: calc(max(2rem, (100vw - 1440px) / 2 + 2rem) - 8px); bottom: 20px; width: 288px; max-height: 60dvh; overflow-y: auto; box-shadow: 0 20px 44px -14px var(--shade); animation: arrive 0.4s var(--ease); } .voice[data-solo] { z-index: 51; left: auto; bottom: auto; top: 84px; right: max(12px, (100vw - 1264px) / 2); max-width: calc(100vw - 24px); }
+.voice { position: fixed; z-index: 46; left: calc(max(2rem, (100vw - 1440px) / 2 + 2rem) - 8px); bottom: calc(var(--lift, 0px) + 20px); width: 288px; max-height: 60dvh; overflow-y: auto; box-shadow: 0 20px 44px -14px var(--shade); animation: arrive 0.4s var(--ease); } .voice[data-solo] { z-index: 51; left: auto; bottom: auto; top: 84px; right: max(12px, (100vw - 1264px) / 2); max-width: calc(100vw - 24px); }
 .listening svg { animation: hear 1.1s ease-in-out infinite; } @keyframes hear { 50% { transform: scale(1.25); } }
 .edge-now { animation: hear-edge 1.6s ease-in-out infinite; } @keyframes hear-edge { 50% { opacity: 0.55; } }
 @media (max-width: 1023px) {
-  .mic:not([data-solo]) { left: 50%; translate: -50% 0; bottom: calc(27px + env(safe-area-inset-bottom)); width: 56px; min-height: 56px; padding: 0; justify-content: center; border-radius: 50%; background: var(--primary); color: var(--on-primary); } .mic:not([data-solo]) svg { width: 24px; height: 24px; color: var(--on-primary); }
+  .mic:not([data-solo]) { left: 50%; translate: -50% 0; bottom: calc(var(--lift, 0px) + 27px + env(safe-area-inset-bottom)); width: 56px; min-height: 56px; padding: 0; justify-content: center; border-radius: 50%; background: var(--primary); color: var(--on-primary); } .mic:not([data-solo]) svg { width: 24px; height: 24px; color: var(--on-primary); }
   .mic:not([data-solo]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .voice:not([data-solo]) { left: 10px; right: 10px; width: auto; bottom: calc(100px + env(safe-area-inset-bottom)); max-height: 46dvh; }
+  .voice:not([data-solo]) { left: 10px; right: 10px; width: auto; bottom: calc(var(--lift, 0px) + 100px + env(safe-area-inset-bottom)); max-height: 46dvh; }
 }
