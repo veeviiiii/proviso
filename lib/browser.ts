@@ -29,6 +29,6 @@ export async function send<T>(url: string, body?: object): Promise<T> {
     throw new Error("Can't reach the app. Please check your connection.");
   }
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error ?? "Something went wrong. Please try again.");
+  if (!res.ok) throw Object.assign(new Error(data?.error ?? "Something went wrong. Please try again."), { status: res.status });
   return data as T;
 }

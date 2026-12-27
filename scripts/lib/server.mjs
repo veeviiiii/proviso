@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-export const DIST = ".next-check";
+export const DIST = process.env.CHECK_DIST || ".next-check"; // set it to check a second build at the same time
 const running = new Set();
 const logs = [];
 

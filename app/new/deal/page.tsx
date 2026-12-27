@@ -57,7 +57,7 @@ export default function WhatPage() {
     <StepPage title="What is the deal?" lead={`Step 2 of 3${who ? `. With ${who}` : ""}. Use any one of these.`} back="/new">
       <section className="space-y-1 rounded-2xl border border-line bg-surface p-5">
         <h2 className="font-semibold">Say it</h2>
-        <p className="text-muted">Tap the mic, then say “Pay Akshat 500 when he sends the poster” or “Take 500 from Yash when I deliver the lamp”.</p>
+        <p className="text-muted">Tap the mic or say “Hey Proviso”, then “Pay Akshat 500 when he sends the poster” or “Take 500 from Yash when I deliver the lamp”.</p>
       </section>
       <section className="space-y-2 rounded-2xl border border-line bg-surface p-5">
         <h2 className="font-semibold">Upload screenshots of the chat</h2>

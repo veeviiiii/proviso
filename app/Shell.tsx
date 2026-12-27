@@ -25,6 +25,13 @@ export function Shell({ notice, children }: { notice: React.ReactNode; children:
     return () => removeEventListener("scroll", drift);
   }, []);
 
+  // Leaves the page first. Some pages send people who aren't signed in to the sign-in page.
+  async function signOut() {
+    router.push("/");
+    for (let i = 0; i < 200 && location.pathname !== "/"; i++) await new Promise((r) => setTimeout(r, 50));
+    await act({ action: "signout" });
+  }
+
   // Each page fades in. The page is not rebuilt for it, so a deal keeps what it knows between its steps.
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -36,7 +43,7 @@ export function Shell({ notice, children }: { notice: React.ReactNode; children:
     return (
       <>
         <main>{children}</main>
-        <footer className="relative z-1 px-5 py-6 text-center text-muted max-sm:pb-24">{notice}</footer>
+        <footer className="relative z-1 px-5 pt-6 pb-32 text-center text-muted">{notice}</footer>
       </>
     );
   const need = info.incoming.length + info.deals.filter((d) => d.onYou).length;
@@ -68,7 +75,7 @@ export function Shell({ notice, children }: { notice: React.ReactNode; children:
           <p className="mr-auto text-sm leading-tight text-muted max-lg:order-last max-lg:basis-full">{notice}</p>
           <ThemeButton />
           {info.me ? (
-            <button type="button" onClick={() => void act({ action: "signout" }).then(() => router.push("/"))} className="press min-h-11 rounded-xl px-3 text-sm whitespace-nowrap text-muted hover:bg-raised hover:text-text">
+            <button type="button" data-signout onClick={() => void signOut()} className="press min-h-11 rounded-xl px-3 text-sm whitespace-nowrap text-muted hover:bg-raised hover:text-text">
               Sign out {info.me.name}
             </button>
           ) : (
@@ -77,7 +84,7 @@ export function Shell({ notice, children }: { notice: React.ReactNode; children:
             </Link>
           )}
         </div>
-        <main className="overflow-x-clip px-4 pt-4 pb-40 sm:px-6 lg:px-0 lg:pb-24">
+        <main className="overflow-x-clip px-4 pt-4 pb-52 sm:px-6 lg:px-0 lg:pb-24">
           <div ref={page}>
             {children}
           </div>

@@ -37,6 +37,8 @@ export function stackCoins(model: T.Group, places: HTMLElement[]) {
   });
 
   let ending = 0;
+  let drop = 0; // 0: all still above, 1: every coin has landed
+  const fallOf = (i: number) => 1 - out(clamp(drop * 1.9 - i * 0.1)); // one after another
   const moves = Array.from({ length: 10 }, (_, i) => ({ from: seat(0, i), to: seat(0, i), t: 1, spin: (i * 2.4) % 6 }));
   const middles = places.map(() => new T.Vector3());
   let radius = 60;
@@ -81,27 +83,32 @@ export function stackCoins(model: T.Group, places: HTMLElement[]) {
         floor = box.bottom;
         toStage(box.left + radius + 6, box.bottom - radius * Math.sin(TILT) - 6, middles[i]);
       });
-      const come = clamp((H * 1.02 - floor) / (H * 0.5));
+      // They fall as soon as their boxes come into view. It runs on time and not on the scroll, so no coin is ever left hanging.
+      if (floor > H * 1.35) drop = 0;
+      else if (drop || floor < H * 1.12) drop = !drop && floor < H * 0.4 ? 1 : Math.min(1, drop + dt / 0.85);
       moves.forEach((m) => (m.t = Math.min(1, m.t + dt / 0.62)));
       coins.forEach((coin, i) => {
         pose(i, coin.position, coin.quaternion);
-        const fall = 1 - out(clamp(come * 1.9 - i * 0.1)); // they drop in one after another
-        coin.position.addScaledVector(UP, fall * H * 0.62);
+        const fall = fallOf(i);
+        coin.position.addScaledVector(UP, fall * H * 0.5);
         coin.quaternion.multiply(flip.setFromAxisAngle(X, fall * 5));
         coin.scale.setScalar(radius);
-        coin.visible = come > 0;
+        coin.visible = drop > 0;
       });
       shadows.forEach((s, i) => {
         const here = moves.filter((m) => (m.t > 0.5 ? m.to : m.from).column === i).length;
         s.position.copy(middles[i]).add(a.set(0, -radius * 0.06, -radius));
         s.scale.setScalar(radius * 3.1);
         const m = s.material;
-        m.opacity += (Math.min(1, here / 4) * shade * come - m.opacity) * Math.min(1, dt * 8);
+        m.opacity += (Math.min(1, here / 4) * shade * drop - m.opacity) * Math.min(1, dt * 8);
       });
-      group.visible = come > 0 && floor > -H * 0.4;
+      group.visible = drop > 0 && floor > -H * 0.4;
     },
-    /** Where the big coin rests: the top of the biggest pile. */
-    top: (at: T.Vector3, facing: T.Quaternion) => pose(9, at, facing),
+    /** Where the big coin rests: the top of the biggest pile. It waits just above until the others have landed. */
+    top(at: T.Vector3, facing: T.Quaternion) {
+      pose(9, at, facing);
+      at.addScaledVector(UP, fallOf(9) * radius * 2.6);
+    },
     dispose() {
       shadows.forEach((s) => wipe(s));
       group.clear();

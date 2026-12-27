@@ -75,7 +75,7 @@ async function photos() {
   const app = await startApp({ GEMINI_API_KEY, GEMINI_MODEL });
   const [b, meera] = [browser(app.base), browser(app.base)];
   await Promise.all([b.register("Yash"), meera.register("Meera")]);
-  const made = await b.post("/api/deals", { chat: "Yash: mithai ka dabba chahiye, laal rang ka, upar SHARMA SWEETS likha ho\nMeera: 600 lagenge\nYash: ok, dabba ready hote hi 600 dunga\nMeera: done deal" });
+  const made = await b.post("/api/deals", { chat: "Yash: mithai ka dabba chahiye, laal rang ka, dabbe pe SHARMA SWEETS likha ho\nMeera: 600 lagenge\nYash: ok, dabba ready hote hi 600 dunga\nMeera: done deal" });
   if (!made.data?.id) return check("Box deal is read", false, made);
   const url = `/api/deals/${made.data.id}`;
   await meera.post(`/api/join/${(await b.get(url)).data.invite.url.split("/join/")[1]}`, {});

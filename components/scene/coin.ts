@@ -1,10 +1,10 @@
 import * as T from "three";
-import { colour, type Pen, picture, rgb, sheet, wipe } from "./studio";
+import { colour, type Pen, picture, rgb, sheet, token, wipe } from "./studio";
 
 const N = 1024;
 
-/** Draws one face of the coin, then turns the drawing into raised metal. */
-function strike(words: string, tone: readonly number[], middle: (g: Pen) => void) {
+/** Draws one face of the coin, then turns the drawing into raised metal. `dress` paints it in the colours of the theme. */
+function strike(words: string, ink: string, middle: (g: Pen) => void) {
   const [drawing, g] = sheet(N, N);
   g.fillRect(0, 0, N, N); // black is the lowest metal, white the highest
   g.translate(N / 2, N / 2);
@@ -50,40 +50,50 @@ function strike(words: string, tone: readonly number[], middle: (g: Pen) => void
   q.filter = "blur(2px)";
   q.drawImage(drawing, 0, 0);
   const h = q.getImageData(0, 0, N, N).data;
-  const bumps = q.createImageData(N, N);
-  const paint = q.createImageData(N, N);
-  const low = rgb("--coin-face");
-  const height = (x: number, y: number) => h[(Math.min(N - 1, Math.max(0, y)) * N + Math.min(N - 1, Math.max(0, x))) * 4] / 255;
+  const raised = new Uint8Array(N * N).map((_, i) => h[i * 4]);
+  const height = (x: number, y: number) => raised[Math.min(N - 1, Math.max(0, y)) * N + Math.min(N - 1, Math.max(0, x))] / 255;
+  const [bumpy, bg] = sheet(N, N);
+  const bumps = bg.createImageData(N, N);
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
       const i = (y * N + x) * 4;
       const dx = (height(x - 1, y) - height(x + 1, y)) * 3.4;
       const dy = (height(x, y + 1) - height(x, y - 1)) * 3.4;
       const l = Math.hypot(dx, dy, 1);
-      const v = height(x, y);
       bumps.data[i] = ((dx / l) * 0.5 + 0.5) * 255;
       bumps.data[i + 1] = ((dy / l) * 0.5 + 0.5) * 255;
       bumps.data[i + 2] = ((1 / l) * 0.5 + 0.5) * 255;
-      for (let k = 0; k < 3; k++) paint.data[i + k] = low[k] * (1 - v) + tone[k] * v;
-      bumps.data[i + 3] = paint.data[i + 3] = 255;
+      bumps.data[i + 3] = 255;
     }
-  const from = (d: ImageData, seen: boolean) => {
-    const [c, ctx] = sheet(N, N);
-    ctx.putImageData(d, 0, 0);
-    return picture(c, seen);
-  };
-  const map = from(paint, true);
-  return new T.MeshStandardMaterial({ map, normalMap: from(bumps, false), metalness: 0.92, roughness: 0.36, emissive: new T.Color(`rgb(${tone})`), emissiveMap: map, emissiveIntensity: 0.42 });
+  bg.putImageData(bumps, 0, 0);
+
+  const [painted, pg] = sheet(N, N);
+  const paint = pg.createImageData(N, N);
+  const map = picture(painted, true);
+  const face = new T.MeshStandardMaterial({ map, normalMap: picture(bumpy, false), metalness: 0.92, roughness: 0.36, emissiveMap: map });
+  function dress(room: T.Texture) {
+    const [low, high] = [rgb("--coin-face"), rgb(ink)];
+    raised.forEach((v, i) => {
+      for (let k = 0; k < 3; k++) paint.data[i * 4 + k] = low[k] + ((high[k] - low[k]) * v) / 255;
+      paint.data[i * 4 + 3] = 255;
+    });
+    pg.putImageData(paint, 0, 0);
+    map.needsUpdate = true;
+    face.emissive.copy(colour(ink));
+    face.emissiveIntensity = Number(token("--coin-glow")) || 0;
+    face.envMap = room;
+  }
+  return { face, dress };
 }
 
 /** The Proviso coin, 1 unit in radius. One side says held (₹), the other says paid (a tick). */
 export function mintCoin() {
-  const held = strike("HELD UNTIL THE WORK IS DONE  •  PROVISO  •  ", rgb("--coin-held"), (g) => {
+  const held = strike("HELD UNTIL THE WORK IS DONE  •  PROVISO  •  ", "--coin-held", (g) => {
     g.font = '600 440px "Anek"';
     g.fontStretch = "normal";
     g.fillText("₹", 0, 22);
   });
-  const paid = strike("PAID BECAUSE THE WORK WAS DONE  •  PROVISO  •  ", rgb("--coin-paid"), (g) => {
+  const paid = strike("PAID BECAUSE THE WORK WAS DONE  •  PROVISO  •  ", "--coin-paid", (g) => {
     g.lineWidth = 66;
     g.beginPath();
     g.moveTo(-138, 2);
@@ -91,7 +101,7 @@ export function mintCoin() {
     g.lineTo(146, -112);
     g.stroke();
   });
-  const metal = new T.MeshStandardMaterial({ color: colour("--coin-metal"), metalness: 1, roughness: 0.26, side: T.DoubleSide });
+  const metal = new T.MeshStandardMaterial({ metalness: 1, roughness: 0.26, side: T.DoubleSide });
 
   const coin = new T.Group();
   const body = new T.Group();
@@ -108,13 +118,23 @@ export function mintCoin() {
   edge.computeVertexNormals();
   body.add(new T.Mesh(edge, metal));
   const disc = new T.CircleGeometry(0.905, 128);
-  const front = new T.Mesh(disc, held);
-  const back = new T.Mesh(disc, paid);
+  const front = new T.Mesh(disc, held.face);
+  const back = new T.Mesh(disc, paid.face);
   front.position.z = 0.062;
   back.position.z = -0.062;
   back.rotation.y = Math.PI;
   coin.add(body, front, back);
-  return { coin, dispose: () => wipe(coin) };
+  return {
+    coin,
+    /** Takes the colours of the theme that is on now, and the room the metal reflects. Copies of the coin change with it. */
+    dress(room: T.Texture) {
+      held.dress(room);
+      paid.dress(room);
+      metal.color.copy(colour("--coin-metal"));
+      metal.envMap = room;
+    },
+    dispose: () => wipe(coin),
+  };
 }
 /** Its thickness, when its radius is 1. */
 export const THICK = 0.224;

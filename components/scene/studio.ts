@@ -43,10 +43,10 @@ export function write(g: Pen, words: string, x: number, y: number, size: number,
 /** Waits for the app's font, because drawings can't change after they are made. */
 export const fontReady = () => Promise.all([document.fonts.load('600 200px "Anek"', "₹"), document.fonts.load('600 60px "Anek"')]).then(() => {}, () => {});
 
-/** A dark studio: one big soft light, one thin violet strip, and low fills. Metal reflects it. */
-export function studio(r: T.WebGLRenderer) {
+/** A photo studio: one big soft light, one thin violet strip, and low fills. Metal reflects it. `walls` is the colour of the room. */
+export function studio(r: T.WebGLRenderer, walls: string) {
   const room = new T.Scene();
-  room.background = colour("--coin-room");
+  room.background = colour(walls);
   const lamp = (w: number, h: number, c: T.Color, power: number, at: [number, number, number]) => {
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c.clone().multiplyScalar(power), side: T.DoubleSide }));
     m.position.set(...at);

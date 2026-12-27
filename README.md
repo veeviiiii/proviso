@@ -28,7 +28,16 @@ Installing works only on HTTPS or localhost (on a phone over `http://<LAN-IP>` i
 
 ## Voice
 
-Turn voice on once with the mic button. After that, say "Hey Proviso", then what you want. It asks before doing anything with money. "Hey Proviso" uses the speech recognition built into Chrome and Edge, which sends the sound to Google or Microsoft while voice is on and the tab is open. Without it, tap the mic for each conversation.
+Tap the mic once, because browsers ask for that. After that, say "Hey Proviso" and then what you want. The words beside the mic always say what works right now.
+
+- **Sign in:** "register me" or "sign me in". It asks for your name, mobile number and PIN, and fills in the form as you speak. Say "change the number" if it heard you wrong.
+- **Deals:** "pay Akshat 500 when he sends the poster", "hold the money", "open the camera", "submit it", "what's next".
+- **Moving around:** "open history", "scroll down", "go back", "dark mode", "read it", or the name of any button or link on the page.
+- **Typing:** "write a note ..." and "the link is my shop dot com" fill in their boxes while you speak.
+
+Anything with money is read back first and needs a clear yes. A spoken PIN is shown as dots, never said back, never sent to the AI, and goes only to the app's own sign-in, with the same limit on wrong tries.
+
+"Hey Proviso" uses the speech recognition built into Chrome and Edge, which sends the sound to Google or Microsoft while voice is on and the tab is open. In browsers without it, tap the mic for each sentence, and type your PIN. If the browser's recognition isn't available, a recording goes to Gemini instead.
 
 ## Where things are
 

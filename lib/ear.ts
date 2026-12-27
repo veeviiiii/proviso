@@ -86,7 +86,10 @@ export function hearLive({ stop, onWords, onReady, choose = (g) => g[0], endMs, 
       };
       ear.onresult = (e) => {
         failures = 0;
-        const all = Array.from(e.results, (r) => (r.isFinal ? choose(Array.from({ length: r.length }, (_, i) => r[i].transcript)) : r[0].transcript)).join(" ");
+        const all = Array.from(e.results, (r) => {
+          const guesses = Array.from({ length: r.length }, (_, i) => r[i].transcript);
+          return (mustWake && guesses.find((g) => afterWakeWord(g) !== null)) || (r.isFinal ? choose(guesses) : guesses[0]);
+        }).join(" ");
         const sure = e.results[e.results.length - 1]?.isFinal ?? false;
         const said = mustWake ? afterWakeWord(all) : `${before} ${all}`.replace(/\s+/g, " ").trim();
         if (said === null || (!mustWake && !said)) return;

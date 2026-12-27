@@ -1,23 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { MicButton, VoiceSheet } from "@/components/VoiceSheet";
 import { useAccount } from "@/lib/useAccount";
 import { useVoice } from "@/lib/useVoice";
 
-/** The mic button and its sheet, on every page. */
+/** The mic button, which always says how to use the app without hands, and the panel it opens. On every page. */
 export function Voice({ sample }: { sample: boolean }) {
   const v = useVoice();
   const signedOut = !useAccount().info.me;
-  const solo = usePathname() === "/" && signedOut; // the front page keeps the mic in its top bar
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => setSlot(solo ? document.getElementById("mic-slot") : null), [solo]);
-  if (!v.open) {
-    const mic = <MicButton phase={v.phase} solo={solo} onClick={v.tapMic} />;
-    return solo ? slot && createPortal(mic, slot) : mic;
-  }
+  const solo = usePathname() === "/" && signedOut; // the front page has no sidebar or phone bar to hold it
+  if (!v.open) return <MicButton phase={v.phase} solo={solo} wakes={v.wakes} onClick={v.tapMic} />;
   return (
     <VoiceSheet
       phase={v.phase}
@@ -26,6 +19,8 @@ export function Voice({ sample }: { sample: boolean }) {
       card={v.reply?.card}
       error={v.error}
       noSound={v.noSound}
+      secret={v.secret}
+      signedOut={signedOut}
       sample={sample}
       solo={solo}
       onMic={v.tapMic}

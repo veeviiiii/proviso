@@ -1,7 +1,7 @@
 import type { EntryKind } from "@/lib/ledger";
 
 const LOOK: Record<EntryKind, { edge: string; face: string; mark: React.ReactNode }> = {
-  held: { edge: "var(--held)", face: "var(--wallet-2)", mark: <path d="M14 14h12M14 18.500h12M14 14h4.500a4.500 4.500 0 0 1 0 9H14l8 6.500" stroke="var(--coin-held)" /> },
+  held: { edge: "var(--held)", face: "var(--coin-face)", mark: <path d="M14 14h12M14 18.500h12M14 14h4.500a4.500 4.500 0 0 1 0 9H14l8 6.500" stroke="var(--coin-held)" /> },
   paid: { edge: "var(--paid)", face: "var(--paid)", mark: <path d="M15 25l10-10M17 15h8v8" stroke="var(--bg)" strokeWidth="2.600" /> },
   received: { edge: "var(--paid)", face: "var(--paid)", mark: <path d="M25 15L15 25M23 25h-8v-8" stroke="var(--bg)" strokeWidth="2.600" /> },
   returned: { edge: "var(--muted)", face: "var(--surface)", mark: <path d="M18 14.500l-5 5.500 5 5.500M13.500 20H27" stroke="var(--text)" /> },

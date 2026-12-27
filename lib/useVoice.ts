@@ -4,10 +4,13 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { send } from "./browser";
 import { LIMITS } from "./config";
-import { camera, dealWith, endOwnAction, ownAction, workDrafts } from "./drafts";
+import { camera, dealWith, endOwnAction, ownAction, signInForm, workDrafts } from "./drafts";
 import { NoLiveSpeech, canHearLive, hearLive } from "./ear";
-import { bestGuess, isGoodbye, pauseAfter, yesOrNo } from "./phrases";
+import { findByName, scrollPage, setTheme, typeInBox, untype } from "./hands";
+import { bestGuess, digitsIn, isGoodbye, nameIn, onlyDigits, pageCommand, pauseAfter, phoneIn, pinIn, quickCommand, yesOrNo } from "./phrases";
 import { chime, listen, openMic, speak, type Mic } from "./recorder";
+import { questionOf, signInFailed, signInTurn, startTalk, type Talk, type Turn } from "./signin-talk";
+import { useAccount } from "./useAccount";
 import type { AccountInfo } from "./account";
 import type { VoiceReply } from "./voice";
 
@@ -17,16 +20,21 @@ type Said = { text: string } | { audio: string } | { answer: "yes" | "no" } | { 
 
 const REMEMBER = "proviso_voice";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const saysPin = (heard: string) => /\bpin\b/i.test(heard) && digitsIn(heard) !== "";
 
 /** Runs the whole spoken conversation, so the app can be used without touching it. */
 export function useVoice() {
   const router = useRouter();
+  const { info } = useAccount();
+  const account = useRef(info);
+  account.current = info;
   const [phase, setPhase] = useState<VoicePhase>("off");
   const [open, setOpen] = useState(false);
   const [reply, setReply] = useState<VoiceReply | null>(null);
   const [words, setWords] = useState("");
   const [error, setError] = useState("");
   const [noSound, setNoSound] = useState(false);
+  const [wakes, setWakes] = useState(true); // this browser can wait for "Hey Proviso"
   const phaseRef = useRef<VoicePhase>("off");
   const running = useRef<AbortController | null>(null); // the whole session
   const step = useRef(new AbortController()); // the listening or speaking going on right now
@@ -35,6 +43,9 @@ export function useVoice() {
   const mic = useRef<Mic | null>(null);
   const live = useRef(true);
   const names = useRef<string[]>([]); // people this person knows, to hear their names right
+  const signing = useRef<Talk | null>(null); // signing in by voice, if that is going on
+  const askedFor = useRef(""); // what they wanted before they had to sign in
+  const [secret, setSecret] = useState(false); // a PIN is being said
 
   const go = useCallback((p: VoicePhase) => {
     phaseRef.current = p;
@@ -54,8 +65,34 @@ export function useVoice() {
     [go],
   );
 
+  /** Keeps the sign-in conversation and the form on the page the same. */
+  function setSigning(t: Talk | null) {
+    signing.current = t;
+    signInForm.current?.fill(t ?? { step: "which", pin: "" });
+    setSecret(t?.step === "pin" || t?.step === "again");
+  }
+
+  /** Shows the words while they are being said: in the sign-in form, in the box they are for, or in the voice panel. */
+  function showLive(w: string, answering: boolean) {
+    const t = signing.current;
+    const shown = saysPin(w) ? w.replace(/\bpin\b.*$/i, "PIN ••••••") : w;
+    if (!t || !signInForm.current) {
+      setWords(shown);
+      if (!answering) typeInBox(w, false);
+      return;
+    }
+    const digits = digitsIn(w);
+    const pin = t.step === "pin" || t.step === "again";
+    setWords(pin ? "•".repeat(Math.min(6, digits.length)) : shown); // a PIN is never written out
+    if (t.step === "name") signInForm.current.fill({ name: nameIn(w) ?? "" });
+    if (t.step === "phone") signInForm.current.fill({ phone: phoneIn(w) ?? digits.slice(0, 12) });
+    if (pin) signInForm.current.fill({ pin: (pinIn(w) ?? digits).slice(0, 6) });
+  }
+
   async function hear(answering: boolean, waking: boolean): Promise<Said | null> {
     const stop = nextStep();
+    const step = signInForm.current ? signing.current?.step : undefined;
+    const whole = step === "phone" ? phoneIn : step === "pin" || step === "again" ? pinIn : null; // digits we expect, if any
     let said: Said | null = null;
     if (live.current) {
       const text = await hearLive({
@@ -68,7 +105,7 @@ export function useVoice() {
             go("listening");
             chime(true);
           }
-          setWords(w);
+          showLive(w, answering);
         },
         // Only now is the mic really open, so only now ask for words.
         onReady: () => {
@@ -76,9 +113,9 @@ export function useVoice() {
           go("listening");
           chime(true);
         },
-        choose: answering ? undefined : (guesses) => bestGuess(guesses, names.current),
-        endMs: (w, sure) => pauseAfter(w, answering, sure),
-        startMs: waking ? undefined : 8000,
+        choose: answering || step === "name" ? undefined : (guesses) => (whole ? (guesses.find(whole) ?? guesses[0]) : bestGuess(guesses, names.current)),
+        endMs: (w, sure) => (whole ? (whole(w) ? 500 : digitsIn(w) ? 2400 : 1000) : pauseAfter(w, answering, sure)),
+        startMs: waking ? undefined : step ? 11_000 : 8000,
       });
       if (text !== null) said = { text };
     } else {
@@ -120,6 +157,96 @@ export function useVoice() {
     }
   }
 
+  /** Starts signing in by voice, on the form of this page or on the sign-in page. Returns the first question. */
+  async function startSignIn(isNew: boolean | null, first = ""): Promise<string> {
+    if (!signInForm.current) router.push("/signin");
+    for (let i = 0; i < 150 && !signInForm.current; i++) await wait(100); // a slow phone can take a while to open the page
+    if (!live.current || !signInForm.current) return `${first} Please type your number and PIN here.`.trim();
+    const { talk, say } = startTalk(isNew);
+    setSigning(talk);
+    return `${first} ${say}`.trim();
+  }
+
+  /** One answer in the sign-in conversation. The PIN goes straight to our own sign-in, the same way the button sends it. */
+  async function takeTurn(turn: Turn): Promise<{ say: string; next?: Said }> {
+    setSigning(turn.talk);
+    if (!turn.ready || !turn.talk || !signInForm.current) return turn;
+    go("thinking");
+    ownAction.busy = true;
+    try {
+      await signInForm.current.send(turn.talk);
+      setSigning(null);
+      setWords("");
+      const { me } = await send<AccountInfo>("/api/account");
+      const [asked, joining] = [askedFor.current, location.pathname.startsWith("/join/")];
+      askedFor.current = "";
+      return { say: `You're in, ${me?.name}.${joining && !asked ? " Say I agree, or decline." : ""}`, next: asked ? { text: asked } : joining ? undefined : { text: "what's next" } };
+    } catch (e) {
+      const { talk, say } = signInFailed(turn.talk, (e as { status?: number }).status, (e as Error).message);
+      setSigning(talk);
+      return { say };
+    } finally {
+      endOwnAction();
+    }
+  }
+
+  /** Presses something, and says which page it led to. */
+  async function press(target: HTMLElement): Promise<string> {
+    const from = location.pathname;
+    const leads = target instanceof HTMLAnchorElement && target.pathname !== from;
+    target.click();
+    await wait(100);
+    // Links always lead somewhere. A button may, once it stops being busy.
+    for (let i = 0; location.pathname === from && i < (leads || (target as HTMLButtonElement).disabled ? 150 : 4); i++) await wait(100);
+    if (location.pathname === from) return "";
+    await wait(250);
+    return document.querySelector("main h1")?.textContent ?? "";
+  }
+
+  /** Whatever the page can do by itself, without asking the server. Null means: ask the server. */
+  async function onPage(text: string, hasCard: boolean): Promise<{ say: string; next?: Said } | null> {
+    const { me } = account.current;
+    const cmd = pageCommand(text);
+    if (cmd) untype();
+    if (cmd?.do === "scroll") return (scrollPage(cmd.to), { say: "" });
+    if (cmd?.do === "theme") return (setTheme(cmd.to), { say: "" });
+    if (hasCard) return null;
+    if (signing.current && !signInForm.current) setSigning(null); // they left that page
+    if (signing.current && (!cmd || !["open", "read"].includes(cmd.do))) return takeTurn(signInTurn(signing.current, text));
+    if (cmd?.do === "signin" || cmd?.do === "register") return { say: me ? `You're already signed in, ${me.name}.` : await startSignIn(cmd.do === "register") };
+    if (cmd?.do === "signout") {
+      if (!me) return { say: "You're not signed in." };
+      document.querySelector<HTMLElement>("[data-signout]")?.click(); // the button at the top of every page
+      for (let i = 0; i < 150 && account.current.me; i++) await wait(100);
+      return { say: account.current.me ? "That didn't work. Please try again." : "You're signed out." };
+    }
+    if (cmd?.do === "back") return (router.back(), { say: "" });
+    if (cmd?.do === "read") {
+      const all = (document.querySelector("main")?.innerText ?? "").replace(/\s+/g, " ").trim();
+      return { say: all.length > 400 ? `${all.slice(0, all.lastIndexOf(" ", 400))}. That's the start of it.` : all };
+    }
+    if (cmd?.do === "flip") return (document.querySelector<HTMLElement>("button.coin")?.click(), { say: "" });
+    if (cmd?.do === "open") {
+      const place = cmd.href.startsWith("/#") ? document.querySelector(cmd.href.slice(1)) : null;
+      if (place) place.scrollIntoView({ behavior: "smooth" });
+      else if (!cmd.href.startsWith("/#")) router.push(cmd.href);
+      return { say: cmd.href === "/" && !me ? "" : cmd.say };
+    }
+
+    if (typeInBox(text, true, true)) return { say: location.pathname.endsWith("/submit") ? "Got it. Say submit it when you're ready." : "" };
+    const quick = quickCommand(text);
+    const link = findByName(text, true);
+    // "Send the work" is also the name of the link that leads to the page where you add it.
+    if (quick && !(quick.action === "submit_work" && link instanceof HTMLAnchorElement)) return (quick.action === "new_deal" ? typeInBox(text, true) : untype(), null);
+    if (link) return (untype(), { say: await press(link) });
+    if (typeInBox(text, true)) return { say: "" };
+    const near = location.pathname === "/new/deal" ? null : findByName(text);
+    if (near) return { say: await press(near) };
+    // A PIN said at the wrong moment is never sent anywhere. Digits alone from someone who isn't signed in could be one.
+    if (saysPin(text) || (!me && onlyDigits(text))) return { say: me ? "Please keep your PIN to yourself. You're already signed in." : "Say sign me in first. Then I'll ask for your number and your PIN." };
+    return null;
+  }
+
   /** The conversation itself. `first` is something already said or tapped. */
   async function run(awake: boolean, first: Said | null = null, keep: VoiceReply | null = null) {
     running.current?.abort();
@@ -131,6 +258,12 @@ export function useVoice() {
     let said = first;
     setError("");
     try {
+      // On a page with the sign-in form, that is what they are here for.
+      if (awake && !first && !keep && live.current && signInForm.current && !account.current.me) {
+        const line = signing.current ? questionOf(signing.current) : await startSignIn(null);
+        setReply({ kind: "say", say: line });
+        await talk(line);
+      }
       while (!me.signal.aborted) {
         // News first, such as "Akshat agreed".
         const news = queue.current.shift();
@@ -166,10 +299,12 @@ export function useVoice() {
           if (me.signal.aborted) break;
         }
         if (!said) {
-          if (card && ++misses === 1) {
-            await talk("Yes or no?");
+          const unanswered = card ? "Yes or no?" : signing.current && signInForm.current ? questionOf(signing.current) : "";
+          if (unanswered && ++misses === 1) {
+            await talk(unanswered);
             continue;
           }
+          misses = 0;
           chime(false);
           card = undefined;
           question = null;
@@ -180,22 +315,42 @@ export function useVoice() {
         if ("text" in said && isGoodbye(said.text)) {
           chime(false);
           setOpen(false);
+          setSigning(null);
           card = undefined;
           question = null;
           said = null;
           awake = false;
           continue;
         }
-
         go("thinking");
+        const here = "text" in said ? await onPage(said.text, !!card) : null;
+        if (me.signal.aborted) break;
+        if (here) {
+          if (!card) setReply({ kind: "say", say: here.say });
+          said = null;
+          misses = 0;
+          awake = true;
+          await talk(here.say);
+          said = here.next ?? null;
+          continue;
+        }
+
         ownAction.busy = true;
         // These take a moment, so answer straight away.
         const agreed = "answer" in said ? said.answer === "yes" : "text" in said && yesOrNo(said.text) === "yes";
         const now: Record<string, string> = { submit_work: "Okay, checking it now.", hold_money: "Okay, holding it now.", pay_part: "Okay, paying now." };
         if (card && agreed && now[card.action]) void speak(now[card.action], nextStep());
-        const r = await ask(said, card, question).finally(endOwnAction); // the page on screen reloads its data too
+        const asked = "text" in said ? said.text : "";
+        let r = await ask(said, card, question).finally(endOwnAction); // the page on screen reloads its data too
         if (me.signal.aborted) break;
         said = null;
+        if (r.signIn && live.current) {
+          askedFor.current = asked; // carried on with once they are in
+          r = { ...r, goto: undefined, say: await startSignIn(null, r.say) };
+        } else if (!asked && r.kind === "say" && r.heard && pageCommand(r.heard)) {
+          // It was a recording, so only now do we know it was about the page.
+          r = { kind: "say", heard: r.heard, say: (await onPage(r.heard, false))?.say ?? "" };
+        }
         if (r.kind !== "unclear") {
           card = r.card;
           misses = 0;
@@ -215,6 +370,7 @@ export function useVoice() {
       if (me.signal.aborted) return;
       if (e instanceof NoLiveSpeech) {
         live.current = false; // use recordings and the AI instead
+        setWakes(false);
         setError("Live speech isn't available in this browser right now, so “Hey Proviso” is off. Tap the mic to talk.");
       } else setError((e as Error).message);
       setOpen(true);
@@ -241,6 +397,15 @@ export function useVoice() {
     void run(true, null, keep);
   }
 
+  useEffect(() => setWakes(canHearLive()), []);
+  const tapRef = useRef(tapMic);
+  tapRef.current = tapMic;
+  useEffect(() => {
+    const start = () => void ((phaseRef.current === "off" || phaseRef.current === "asleep") && tapRef.current());
+    addEventListener("proviso:speak", start); // the button on the sign-in form
+    return () => removeEventListener("proviso:speak", start);
+  }, []);
+
   /** Yes or No by tapping. */
   function tapAnswer(answer: "yes" | "no") {
     if (!reply?.card) return;
@@ -256,6 +421,8 @@ export function useVoice() {
     step.current.abort();
     window.speechSynthesis?.cancel();
     closeMic();
+    signing.current = null;
+    setSecret(false);
     setOpen(false);
     setReply(null);
     setError("");
@@ -325,6 +492,7 @@ export function useVoice() {
 
   const useSample = () => void run(true, { sample: true });
   const hide = () => {
+    setSigning(null);
     setOpen(false);
     setReply(null);
     setError("");
@@ -333,7 +501,7 @@ export function useVoice() {
   const show = () => setOpen(true);
   const heard = words || reply?.heard || "";
   return useMemo(
-    () => ({ phase, open, reply, heard, error, noSound, tapMic, tapAnswer, turnOff, useSample, hide, show }),
-    [phase, open, reply, heard, error, noSound], // eslint-disable-line
+    () => ({ phase, open, reply, heard, error, noSound, secret, wakes, tapMic, tapAnswer, turnOff, useSample, hide, show }),
+    [phase, open, reply, heard, error, noSound, secret, wakes], // eslint-disable-line
   );
 }

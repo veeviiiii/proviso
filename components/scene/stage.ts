@@ -26,8 +26,9 @@ export async function raise(root: HTMLElement, box: HTMLElement, button: HTMLEle
   r.toneMapping = T.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.15;
   const scene = new T.Scene();
-  const light = studio(r);
-  scene.environment = light.texture;
+  const light = studio(r, "--paper-room");
+  scene.environment = light.texture; // the coin has its own, which follows the theme
+  let coinLight: ReturnType<typeof studio> | null = null;
   const cam = new T.PerspectiveCamera(24, 1, 50, 9000);
   const sun = new T.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-3, 4, 3);
@@ -37,8 +38,9 @@ export async function raise(root: HTMLElement, box: HTMLElement, button: HTMLEle
   const story = find("#how");
   const spots = { hero: find("[data-spot=hero]"), say: find("[data-spot=say]"), ticket: find("[data-spot=ticket]"), last: find("[data-spot=last]") };
   const money = find("#money");
+  const till = find("[data-pile]");
 
-  const { coin, dispose: melt } = mintCoin();
+  const { coin, dress, dispose: melt } = mintCoin();
   const big = coin.clone();
   scene.add(big);
   const pile = stackCoins(coin, [...root.querySelectorAll<HTMLElement>("[data-pile]")]);
@@ -76,6 +78,10 @@ export async function raise(root: HTMLElement, box: HTMLElement, button: HTMLEle
   const toStage = (x: number, y: number, at: T.Vector3) => at.set(x - W / 2, H / 2 - y, 0);
 
   function theme() {
+    const old = coinLight;
+    coinLight = studio(r, "--coin-room");
+    dress(coinLight.texture);
+    old?.dispose();
     shade = Number(token("--shadow")) || 0.4;
     const m = rosette.material;
     m.color.copy(colour("--pattern"));
@@ -120,6 +126,12 @@ export async function raise(root: HTMLElement, box: HTMLElement, button: HTMLEle
     paper!.hole(p.at, p.facing);
     p.r = (paper!.holeR - 3) * paper!.group.scale.x;
   };
+  const onPile = (p: Pose) => {
+    pile.top(p.at, p.facing);
+    p.r = pile.radius;
+  };
+  /** The scroll position where the bottom of the boxes is this far down the screen. */
+  const tillAt = (screen: number) => pageTop(till) + till.offsetHeight - innerHeight * screen;
   const stops: Stop[] = [
     { from: () => 0, pose: onSpot(spots.hero, 0.2, -0.5, -0.12), side: null },
     { from: centred(spots.say), pose: onSpot(spots.say, 0.12, 0.5, 0.1), side: null },
@@ -145,17 +157,11 @@ export async function raise(root: HTMLElement, box: HTMLElement, button: HTMLEle
       },
       side: 1,
     },
-    {
-      from: () => Math.max(pageTop(money) + money.offsetHeight - innerHeight * 1.02, inStory(1)() + innerHeight * 0.75),
-      pose: (p) => {
-        pile.top(p.at, p.facing);
-        p.r = pile.radius;
-      },
-      side: 0, // the pile turns it over by itself
-    },
+    // On top of the stack for as long as the stack is on screen. The pile turns it over by itself.
+    { from: () => Math.max(tillAt(0.97), inStory(1)() + innerHeight * 0.35), pose: onPile, side: 0 },
+    { from: () => Math.max(tillAt(0.36), inStory(1)() + innerHeight * 0.5), pose: onPile, side: 0 },
     { from: centred(spots.last), pose: onSpot(spots.last, 0.16, -0.42, -0.1), side: null },
   ];
-  const LEAVE_PILE = 6;
 
   let s = scrollY;
   let halfTurns = 0; // how often it has been flipped: even shows "held", odd shows "paid"
@@ -210,7 +216,7 @@ export async function raise(root: HTMLElement, box: HTMLElement, button: HTMLEle
     }
 
     // the coins in the piles
-    pile.update(dt, Number(money.dataset.ending) || 0, H, shade, toStage);
+    pile.update(still ? 1 : dt, Number(money.dataset.ending) || 0, H, shade, toStage);
 
     // the big coin, between the two stops it is nearest to
     const end = document.documentElement.scrollHeight - innerHeight;
@@ -230,7 +236,7 @@ export async function raise(root: HTMLElement, box: HTMLElement, button: HTMLEle
       now.r *= 1 - 0.1 * hop;
     }
     const side = t < 0.5 ? stops[i].side : stops[i + 1].side;
-    const inPile = i === LEAVE_PILE - 1 ? t : i === LEAVE_PILE ? 1 - t : 0;
+    const inPile = mix(Number(stops[i].pose === onPile), Number(stops[i + 1].pose === onPile), t);
     const wanted = (side === null ? halfTurns : Math.round(turn / Math.PI / 2) * 2 + side) * Math.PI;
     if (still) turn = wanted;
     else {
@@ -290,6 +296,7 @@ export async function raise(root: HTMLElement, box: HTMLElement, button: HTMLEle
       wipe(rosette);
       melt();
       light.dispose();
+      coinLight?.dispose();
       r.dispose();
       r.forceContextLoss();
       r.domElement.remove();

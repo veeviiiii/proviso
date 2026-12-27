@@ -1,6 +1,6 @@
 // Matching spoken words in code: instant, free, and never invented. Used on the server and in the browser.
 
-const clean = (s: string) => s.toLowerCase().normalize("NFC").replace(/[’']/g, "").replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+export const clean = (s: string) => s.toLowerCase().normalize("NFC").replace(/[’']/g, "").replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 
 const YES = new Set(["yes", "yeah", "yep", "yup", "haan", "han", "haanji", "sure", "confirm", "confirmed", "correct", "bilkul", "हाँ", "हां", "बिल्कुल"]);
 const NO = new Set(["no", "nope", "nah", "nahi", "nahin", "nai", "na", "mat", "cancel", "stop", "ruko", "नहीं", "नही", "ना", "मत"]);
@@ -41,10 +41,99 @@ export function afterWakeWord(heard: string): string | null {
   return found ? said.slice(found.index + found[0].length).trim() : null;
 }
 
+const DIGIT: Record<string, string> = {
+  zero: "0", oh: "0", o: "0", nought: "0", shunya: "0", one: "1", ek: "1", two: "2", do: "2", three: "3", teen: "3", four: "4", char: "4", chaar: "4", five: "5", panch: "5", paanch: "5",
+  six: "6", che: "6", chhe: "6", seven: "7", saat: "7", eight: "8", aath: "8", nine: "9", nau: "9",
+  ten: "10", eleven: "11", twelve: "12", thirteen: "13", fourteen: "14", fifteen: "15", sixteen: "16", seventeen: "17", eighteen: "18", nineteen: "19",
+};
+const TENS: Record<string, string> = { twenty: "2", thirty: "3", forty: "4", fourty: "4", fifty: "5", sixty: "6", seventy: "7", eighty: "8", ninety: "9" };
+const SOUNDS_LIKE: Record<string, string> = { to: "2", too: "2", tu: "2", for: "4", fore: "4", won: "1", ate: "8", tree: "3", free: "3", sex: "6", sicks: "6" };
+
+/** The digits in what was said: "98 765", "nine eight double seven", "forty eight". `loose` also takes words that only sound like digits. */
+export function digitsIn(heard: string, loose = false): string {
+  let out = "";
+  let times = 1;
+  let tens = "";
+  for (const w of clean(heard).split(" ")) {
+    const d = /^\d+$/.test(w) ? w : (DIGIT[w] ?? (loose ? SOUNDS_LIKE[w] : undefined));
+    if (tens) {
+      const joined = d?.length === 1 && d !== "0"; // "forty eight" is 48, "forty zero" is 400
+      out += tens + (joined ? d : "0");
+      tens = "";
+      if (joined) continue;
+    }
+    if (w === "double" || w === "triple") times = w === "double" ? 2 : 3;
+    else if (TENS[w]) tens = TENS[w];
+    else if (d) {
+      out += d[0].repeat(times - 1) + d;
+      times = 1;
+    }
+  }
+  return out + (tens && `${tens}0`);
+}
+
+/** True when nothing but digits was said, such as a number or a PIN. */
+export const onlyDigits = (heard: string) => clean(heard).split(" ").every((w) => /^(\d+|double|triple)$/.test(w) || w in DIGIT || w in TENS);
+
 /** A 10-digit Indian mobile number, however it was grouped when spoken. */
 export function phoneIn(heard: string): string | null {
   const digits = heard.replace(/(?<=\d)[\s,.-]+(?=\d)/g, "");
-  return /(?:^|\D)(?:\+?91|0)?([6-9]\d{9})(?!\d)/.exec(digits)?.[1] ?? null;
+  const written = /(?:^|\D)(?:\+?91|0)?([6-9]\d{9})(?!\d)/.exec(digits)?.[1];
+  if (written || /\b(rupees?|rs|pay|give|take|when)\b/.test(clean(heard))) return written ?? null;
+  // Written out as words: "nine eight double seven..."
+  for (const loose of [false, true]) {
+    const spoken = /^(?:91|0)?([6-9]\d{9})$/.exec(digitsIn(heard, loose))?.[1];
+    if (spoken) return spoken;
+  }
+  return null;
+}
+
+/** A 6-digit PIN. It is only ever compared and sent to our own sign-in, never shown or said back. */
+export const pinIn = (heard: string) => [digitsIn(heard), digitsIn(heard, true)].find((d) => d.length === 6) ?? null;
+
+/** A person's name: "my name is Riya", "Riya Shah", or spelled out as "R I Y A". */
+export function nameIn(heard: string): string | null {
+  const said = clean(heard)
+    .replace(/^((hi|hello|hey|yes|yeah|ok|okay|so|well|um|uh|no|nahi|sorry|please)\s+)+/, "")
+    .replace(/^.*\b(my name is|my names|name is|name to|i am|im|this is|call me|it is|its|mera naam|naam)\s+/, "")
+    .replace(/\s+(hai|hoon|hu|here|speaking|please)$/, "");
+  const words = said.split(" ").filter(Boolean);
+  if (!words.length || words.length > 12 || /\d/.test(said)) return null;
+  const parts = words.length > 1 && words.every((w) => w.length === 1) ? [words.join("")] : words;
+  return parts.length > 4 ? null : parts.map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+}
+
+/** Things the page does by itself: moving around, light and dark, signing in and out. */
+export type PageCommand =
+  | { do: "scroll"; to: "down" | "up" | "top" | "end" }
+  | { do: "theme"; to: "light" | "dark" | "" }
+  | { do: "open"; href: string; say: string }
+  | { do: "signin" | "register" | "signout" | "back" | "flip" | "read" };
+
+export function pageCommand(heard: string): PageCommand | null {
+  const s = clean(heard).replace(/^((ok|okay|please|now|and|so|hey|can you|could you|will you|i want to|i would like to|lets|let us|just)\s+)+/, "").replace(/\s+(please|now)$/, "");
+  const scroll = /^(?:scroll|go|move|page)(?: the page)? (down|up)(?: (?:a|bit|little|more|further|again|page))*$/.exec(s)?.[1];
+  if (scroll) return { do: "scroll", to: scroll as "down" | "up" };
+  if (/^(scroll|scroll more|keep (going|scrolling)|next section|show( me)? more|see more)$/.test(s)) return { do: "scroll", to: "down" };
+  const edge = /^(?:scroll|go|jump|take me|back)(?: back)?(?: all the way)?(?: to| down to| up to)?(?: the)? (top|start|beginning|bottom|end)(?: of the page| of this page)?$/.exec(s)?.[1];
+  if (edge) return { do: "scroll", to: edge === "bottom" || edge === "end" ? "end" : "top" };
+  const shade = /^(?:(?:turn|switch|change|put|make|set|use|go|give me)(?: it| the page| the website| the site| the theme| on| to| back)*(?: a| the)? )?(dark|light|night|day|white|black)(?: mode| theme| colou?rs?| background)?(?: on)?$/.exec(s)?.[1];
+  if (shade) return { do: "theme", to: /dark|night|black/.test(shade) ? "dark" : "light" };
+  if (/^(change|switch|flip|toggle)( the)? (theme|mode|colou?rs?)$/.test(s)) return { do: "theme", to: "" };
+  if (/^(sign|log)( me)? ?in( here| to proviso| to my account)?$|^login( me)?$/.test(s)) return { do: "signin" };
+  if (/^(register|sign( me)? ?up|signup|(create|make|open|start)( me)? (an|a new|my|a|new) account|new account|join proviso)( me)?( here| on proviso)?$/.test(s)) return { do: "register" };
+  if (/^(sign|log)( me)? ?(out|off)$/.test(s)) return { do: "signout" };
+  if (/^(go |take me )?back$|^(previous|last) page$/.test(s)) return { do: "back" };
+  if (/^(flip|toss|spin|turn)( the| that)? coin$/.test(s)) return { do: "flip" };
+  if (/^read( (it|this|that|the page|this page|it out|it to me|this to me))?( aloud| out loud)?$/.test(s)) return { do: "read" };
+  if (/^((show|tell) me )?(how (does|do) (it|this|proviso|this website) works?|how (it|this|proviso) works)$/.test(s)) return { do: "open", href: "/#how", say: "Both of you agree. The money is held. The work is checked. Then it pays itself." };
+  const page = /^(?:(?:go|get|take me|bring me)(?: back)? to |open |show(?: me)? |see |view |try )?(?:the |my |all |all my |a )?(home|home page|overview|dashboard|deals|history|payments|payment history|transactions|people|contacts|sample|sample deal|demo|demo deal|example deal)(?: page| first)?$/.exec(s)?.[1];
+  if (!page) return null;
+  if (/^(home|overview|dash)/.test(page)) return { do: "open", href: "/", say: "Here is your overview." };
+  if (page === "deals") return { do: "open", href: "/deals", say: "Here are your deals." };
+  if (/^(people|contacts)$/.test(page)) return { do: "open", href: "/people", say: "Here are the people you deal with." };
+  if (/^(sample|demo|example)/.test(page)) return { do: "open", href: "/sample", say: "This is a sample deal. Say make it run." };
+  return { do: "open", href: "/history", say: "Here is your history." };
 }
 
 export type Quick = "new_deal" | "hold_money" | "submit_work" | "pay_part" | "keep_holding" | "status" | "join" | "decline" | "go_home" | "start_new" | "camera" | "help" | "back";
@@ -100,5 +189,5 @@ export function pauseAfter(heard: string, answering: boolean, sure: boolean): nu
 
 /** True when the sentence sounds unfinished, so it is worth waiting a little longer. */
 export const soundsUnfinished = (heard: string) =>
-  /^\d{3,9}$/.test(heard.replace(/[\s,.+-]/g, "")) || // half a phone number
+  (/^\d{3,9}$/.test(digitsIn(heard)) && onlyDigits(heard)) || // half a phone number
   /\b(when|once|if|after|jab|agar|for|to|the|a|an|and|of|with|by|he|she|they|is|ka|ki|ke|ko|pay|take|hold|part|from)$/.test(clean(heard));

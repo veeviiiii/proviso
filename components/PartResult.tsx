@@ -55,7 +55,13 @@ export function PartResult({ part, payer, worker, simulated, busy, error, photoU
       {photoUrl && <img src={photoUrl} alt={`Photo sent by ${worker}`} className="max-h-96 rounded-lg" />}
       {part.holdId && (
         <p className="text-xs text-muted">
-          {simulated ? "Simulated hold" : "Stripe test hold"}: {part.holdId}
+          {simulated ? (
+            `Simulated hold: ${part.holdId}`
+          ) : (
+            <a href={`https://dashboard.stripe.com/test/payments/${part.holdId}`} target="_blank" rel="noreferrer" title="Opens this payment for whoever owns the Stripe account" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-text">
+              Stripe test hold: {part.holdId}
+            </a>
+          )}
         </p>
       )}
     </section>

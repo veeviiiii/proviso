@@ -50,7 +50,15 @@
   --poster: #d2382c;
   --poster-ink: #ffeccf;
   --photo-edge: #ffffff;
-  /* the wallet, the dock and the big coin stay dark in both themes */
+  /* the big coin: pale silver here, dark metal in the dark theme */
+  --coin-metal: #d6d5df;
+  --coin-face: #edebf4;
+  --coin-held: #5a36e6;
+  --coin-paid: #0b7348;
+  --coin-room: #8b8a96;
+  --coin-glow: 0.04;
+  --paper-room: #050507;
+  /* the wallet and the phone bar stay dark in both themes */
   --wallet-1: #34343c;
   --wallet-2: #131316;
   --on-wallet: #f1f0f4;
@@ -61,11 +69,6 @@
   --metal-2b: #5a5966;
   --metal-3: #4c2fc4;
   --metal-3b: #8468ff;
-  --coin-metal: #3b3a43;
-  --coin-face: #34323e;
-  --coin-held: #a896f6;
-  --coin-paid: #68e2a8;
-  --coin-room: #050507;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -96,6 +99,12 @@
   --pattern-strength: 0.05;
   --coin-in: #8b8a97;
   --coin-out: #e0dfe8;
+  --coin-metal: #3b3a43;
+  --coin-face: #34323e;
+  --coin-held: #a896f6;
+  --coin-paid: #68e2a8;
+  --coin-room: #050507;
+  --coin-glow: 0.42;
   --wallet-1: #2c2c33;
   --wallet-2: #151518;
 }

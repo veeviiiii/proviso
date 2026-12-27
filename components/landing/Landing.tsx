@@ -82,8 +82,7 @@ export function Landing({ sampleDeals }: { sampleDeals: DealSummary[] }) {
             <a href="#how">How it works</a>
             <a href="#money">Where the money is</a>
           </nav>
-          <span id="mic-slot" className="max-md:ml-auto" />
-          <ThemeButton />
+          <ThemeButton className="max-md:ml-auto" />
           <LinkButton href="/signin" className="btn-strong!">
             Sign in
           </LinkButton>

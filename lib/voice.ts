@@ -26,11 +26,12 @@ export type VoiceReply = {
   goto?: string;
   camera?: boolean; // open the camera, or take the photo if it is open
   back?: boolean;
+  signIn?: boolean; // they have to sign in first, which the browser can do by voice
 };
 
 const waiting = ((globalThis as { __provisoCards?: Map<string, Pending> }).__provisoCards ??= new Map());
 const say = (text: string, more: Partial<VoiceReply> = {}): VoiceReply => ({ kind: "say", say: text, ...more });
-const SIGN_IN = () => say("Please sign in first, so the other person knows who you are.", { goto: "/signin" });
+const SIGN_IN = () => say("Please sign in first, so the other person knows who you are.", { goto: "/signin", signIn: true });
 
 type Mine = { deal: Deal; keys: SideKeys }[];
 async function myDeals(): Promise<Mine> {
@@ -222,7 +223,7 @@ async function act(h: Heard & { amount?: number | null; back?: boolean }, mine: 
     return offer({ action: "send_invite", dealId: deal.id, partId: "", text, say: `Send this deal to ${[...number].join(" ")}?`, phone: number }, heard);
   }
 
-  const them = page.isNew && person ? (await listContacts(await allKeys(), person)).find((c) => sameName(heard, c.name)) : null;
+  const them = (page.isNew || h.action === "start_new") && person ? (await listContacts(await allKeys(), person)).find((c) => sameName(heard, c.name)) : null;
   if (them && h.action !== "new_deal") return say(`A deal with ${them.name}. What is the deal?`, { heard, goto: "/new/deal", phone: them.phone });
 
   // On an invite, "I agree" or "hold it" means joining.
@@ -232,7 +233,12 @@ async function act(h: Heard & { amount?: number | null; back?: boolean }, mine: 
     case "none":
       return say("Sorry, I didn't get that. Say help to hear what I can do.", { heard });
     case "help":
-      return say("You can say: pay Akshat 500 when he sends the poster. Hold the money. Open the camera. Submit it. What's next. Or, go home.", { heard });
+      return say(
+        person
+          ? "You can say: pay Akshat 500 when he sends the poster. Hold the money. Open the camera. Submit it. What's next. Open history. Scroll down. Or say the name of any button."
+          : "You can say: register me. Sign me in. Try a sample deal. How does it work. Scroll down. Or, dark mode.",
+        { heard },
+      );
     case "go_home":
       return say("Here are your deals.", { heard, goto: "/" });
     case "start_new":
@@ -279,7 +285,7 @@ async function act(h: Heard & { amount?: number | null; back?: boolean }, mine: 
 
 async function offerJoin(token: string, action: "join" | "decline", person: Person | null, heard: string): Promise<VoiceReply> {
   const invite = await viewInvite(token);
-  if (!person) return say(`Please register or sign in first. Then you can answer ${invite.from}.`, { heard });
+  if (!person) return say(`Please register or sign in first. Then you can answer ${invite.from}.`, { heard, signIn: true });
   const paise = invite.parts.reduce((n, p) => n + p.amountPaise, 0);
   const amount = spokenRupees(paise);
   const terms = invite.side === "payer" ? `you pay ${invite.from} ${amount}` : `${invite.from} pays you ${amount}`;
