@@ -19,6 +19,8 @@ const wav = (answer) => {
 const words = (heard) => wav({ clear_speech: true, heard });
 const cmd = (action, heard = "something", deal = 0, part = 0) => wav({ heard, action, deal, part });
 
+const dealIn = (r) => /\/deal\/([0-9a-f]+)/.exec(r.data?.goto ?? "")?.[1];
+
 async function rules() {
   // The rate limit is real, so each group of checks gets its own app.
   const app = await startApp({ GEMINI_API_KEY: "fake", NODE_OPTIONS: "--import " + pathToFileURL("scripts/lib/fake-gemini.mjs").href });
@@ -29,19 +31,19 @@ async function rules() {
   let r = await me.post("/api/voice", { audio: cmd("new_deal", "Pay Akshat 6000 for a poster " + plan()) });
   check("A spoken deal is shown first, not made", r.data?.kind === "card" && (await me.get("/api/account")).data.deals.length === 0, r);
   r = await me.post("/api/voice/confirm", { id: r.data.card.id, audio: words("haan") });
-  const id = r.data?.goto?.split("/").pop();
+  const id = dealIn(r);
   const url = `/api/deals/${id}`;
   let deal = (await me.get(url)).data;
   check("After 'haan' the deal is made: speaker pays, Akshat works", deal?.sides?.join() === "payer" && deal.worker === "Akshat" && deal.parts[0].amountPaise === 600000 && deal.parts[0].status === "DRAFT", r);
-  r = await me.post("/api/voice", { audio: cmd("hold_money", "hold the money"), dealId: id });
-  check("Voice can't hold money before the other person joins", r.data.kind === "say" && /join/.test(r.data.say), r);
+  r = await me.post("/api/voice", { audio: cmd("hold_money", "hold the money"), path: `/deal/${id}` });
+  check("Voice can't hold money before the other person joins", r.data.kind === "say" && /needs to agree first/.test(r.data.say), r);
   await akshat.post(`/api/join/${deal.invite.url.split("/join/")[1]}`, {});
 
-  r = await akshat.post("/api/voice", { audio: cmd("hold_money"), dealId: id });
+  r = await akshat.post("/api/voice", { audio: cmd("hold_money"), path: `/deal/${id}` });
   check("The worker can't hold money by voice", r.data.kind === "say" && /Only Vedant/.test(r.data.say), r);
-  r = await me.post("/api/voice", { audio: cmd("hold_money", "hold the money"), dealId: id });
+  r = await me.post("/api/voice", { audio: cmd("hold_money", "hold the money"), path: `/deal/${id}` });
   const card = r.data.card;
-  check("The card says the exact amount and name", r.data.say === "Hold 6,000 rupees for Akshat. Are you sure? Say yes or no.", r);
+  check("The card says the exact amount and name", r.data.say === "Hold 6,000 rupees for Akshat?", r);
   check("Nothing is held before the yes", (await me.get(url)).data.parts[0].status === "DRAFT");
   r = await stranger.post("/api/voice/confirm", { id: card.id, answer: "yes" });
   check("Someone else can't answer your question", /closed/.test(r.data.say) && (await me.get(url)).data.parts[0].status === "DRAFT", r);
@@ -59,7 +61,7 @@ async function yesNo() {
   const w = browser(app.base);
   await w.register("Akshat");
   await w.post(`/api/join/${(await b.get(`/api/deals/${id}`)).data.invite.url.split("/join/")[1]}`, {});
-  const ask = async () => (await b.post("/api/voice", { audio: cmd("hold_money"), dealId: id })).data.card.id;
+  const ask = async () => (await b.post("/api/voice", { audio: cmd("hold_money"), path: `/deal/${id}` })).data.card.id;
 
   let card = await ask();
   for (const s of ["yes, but make it 5000", "", "yes no", "yes yes hold on wait"]) {
@@ -70,7 +72,7 @@ async function yesNo() {
   check("'Nahi' cancels and closes the question", /didn't do anything/.test(r.data.say) && /closed/.test((await b.post("/api/voice/confirm", { id: card, answer: "yes" })).data.say) && !(await held(b, id)), r);
   card = await ask();
   const both = await Promise.all([1, 2].map(() => b.post("/api/voice/confirm", { id: card, audio: words("Yes!") })));
-  check("Two yeses at once act only once", both.filter((x) => /The money is held/.test(x.data.say)).length === 1 && both.some((x) => /closed/.test(x.data.say)) && (await held(b, id)), both);
+  check("Two yeses at once act only once", both.filter((x) => /6,000 rupees is held/.test(x.data.say)).length === 1 && both.some((x) => /closed/.test(x.data.say)) && (await held(b, id)), both);
   app.stop();
   app.clean();
 }
@@ -94,19 +96,19 @@ async function managing() {
   const app2 = await startApp({ GEMINI_API_KEY: "fake", NODE_OPTIONS: "--import " + pathToFileURL("scripts/lib/fake-gemini.mjs").href }, app.dir);
   b.base = app2.base;
   const url = `/api/deals/${id}`;
-  let r = await b.post("/api/voice", { audio: cmd("status", "what is happening"), dealId: id });
-  check("Status is answered from our own records", /Part 1.*isn't sure.*Part 2.*2,000 rupees held.*decide on a part/.test(r.data.say), r);
-  r = await b.post("/api/voice", { audio: cmd("pay_part", "pay part 2", 1, 2), dealId: id });
+  let r = await b.post("/api/voice", { audio: cmd("status", "what is happening"), path: `/deal/${id}` });
+  check("Status is answered from our own records", /Shop site.*3,000 rupees.*Decide on part 1/i.test(r.data.say), r);
+  r = await b.post("/api/voice", { audio: cmd("pay_part", "pay part 2", 1, 2), path: `/deal/${id}` });
   check("Voice can't pay a part that hasn't been checked", r.data.kind === "say" && /only decide when/.test(r.data.say), r);
-  r = await b.post("/api/voice", { audio: cmd("submit_work", "submit this"), dealId: id, drafts: {} });
-  check("Submit with an empty box asks for a link or photo", /add a link or a photo/.test(r.data.say), r);
+  r = await b.post("/api/voice", { audio: cmd("submit_work", "submit this"), path: `/deal/${id}`, drafts: {} });
+  check("Submit with an empty box asks for a link or photo", /nothing to send yet/.test(r.data.say), r);
   const p2 = (await b.get(url)).data.parts[1].id;
-  r = await b.post("/api/voice", { audio: cmd("submit_work", "submit this"), dealId: id, drafts: { [p2]: { link: "http://localhost/x" } } });
-  check("Submit card names the link", r.data.card?.text === "Submit http://localhost/x for part 2, Part 2.", r);
+  r = await b.post("/api/voice", { audio: cmd("submit_work", "submit this"), path: `/deal/${id}`, drafts: { [p2]: { link: "http://localhost/x" } } });
+  check("Submit card names the link", r.data.card?.text === "Send the link http://localhost/x for Part 2?", r);
   r = await b.post("/api/voice/confirm", { id: r.data.card.id, answer: "yes", work: { link: "/demo-site/2" } });
   check("Voice uses the link that was confirmed, and unsafe links are still refused", /public web page/.test(r.data.say), r);
-  r = await b.post("/api/voice", { audio: cmd("pay_part", "pay for part 1", 1, 1), dealId: id });
-  check("When the AI was unsure, the payer can pay by voice", r.data.card?.text === "Pay 1,000 rupees to Vee for Part 1.", r);
+  r = await b.post("/api/voice", { audio: cmd("pay_part", "pay for part 1", 1, 1), path: `/deal/${id}` });
+  check("When the AI was unsure, the payer can pay by voice", r.data.card?.text === "Pay 1,000 rupees to Vee for Part 1?", r);
   r = await b.post("/api/voice/confirm", { id: r.data.card.id, audio: words("yes please") });
   check("...and it pays the exact amount", r.data.say === "Done. 1,000 rupees paid to Vee." && (await b.get(url)).data.parts[0].paidPaise === 100000, r);
   const seen = app2.log();
@@ -115,11 +117,64 @@ async function managing() {
   app2.clean();
 }
 
+/** Words from the browser's own speech recognition: the whole deal without touching anything. */
+async function handsFree() {
+  const app = await startApp({ GEMINI_API_KEY: "fake", NODE_OPTIONS: "--import " + pathToFileURL("scripts/lib/fake-gemini.mjs").href });
+  const [me, akshat] = [browser(app.base), browser(app.base)];
+  await Promise.all([me.register("Vedant"), akshat.register("Akshat")]);
+  const number = (await akshat.get("/api/account")).data.me.phone;
+  const say = (b, text, path = "/", more = {}) => b.post("/api/voice", { text, path, ...more });
+  const yes = (b, r, text = "yes") => b.post("/api/voice/confirm", { id: r.data.card?.id, text });
+  const deal = (rupees) => "Pay Akshat " + rupees + " when he sends the poster =>" + JSON.stringify({ problem: "", title: "Poster", payer: "Vedant", worker: "Akshat", parts: [{ title: "Poster", requirement: "A poster", quote: "x", amount_rupees: rupees, due_at: "", late_percent: 0 }] });
+
+  let r = await say(me, "start a new deal");
+  check("Voice: 'start a new deal' opens the who page", r.data.goto === "/new", r);
+  r = await say(me, number.replace(/(.{5})/, "$1 "), "/new");
+  check("Voice: saying the number moves on, and the number is kept", r.data.goto === "/new/deal" && r.data.phone === number, r);
+  r = await say(me, deal(500), "/new/deal", { phone: number });
+  check("Voice: the deal is read back with who it goes to", /500 rupees/.test(r.data.card?.text) && r.data.card.text.includes(`number ending ${number.slice(-2)}`), r);
+  r = await yes(me, r, "haan ji");
+  const url = `/deal/${dealIn(r)}`;
+  check("Voice: after yes it is sent to that number", /Sent to Akshat/.test(r.data.say) && (await akshat.get("/api/account")).data.incoming.length === 1, r);
+  r = await say(akshat, "what's next");
+  check("Voice: the other person is told about it and taken there", /Vedant sent you a deal/.test(r.data.say) && /^\/join\//.test(r.data.goto), r);
+  r = await say(akshat, "I agree", r.data.goto);
+  check("Voice: 'I agree' asks first", r.data.kind === "card" && /Vedant pays you 500 rupees/.test(r.data.say), r);
+  r = await yes(akshat, r, "yes I agree");
+  check("Voice: then they have joined", /^\/deal\/.*\/done\/joined$/.test(r.data.goto), r);
+
+  const status = async () => (await me.get("/api" + url.replace("deal", "deals"))).data.parts[0].status;
+  r = await say(me, "agree and hold 600", url);
+  check("Voice: the wrong amount is refused", r.data.kind === "say" && /500 rupees, not 600/.test(r.data.say), r);
+  r = await say(me, "agree and hold 500", "/");
+  check("Voice: 'agree and hold 500' works from any page", r.data.card?.text === "Hold 500 rupees for Akshat?" && r.data.goto === `${url}/agree`, r);
+  let c = await yes(me, r, "agree and hold 5000");
+  check("Voice: saying it back with another amount holds nothing", c.data.kind === "unclear" && /500 rupees/.test(c.data.say) && (await status()) === "DRAFT", c);
+  c = await yes(me, r, "Hold 500 rupees for Akshat");
+  check("Voice: the app hearing its own question is not a yes", c.data.kind === "unclear" && (await status()) === "DRAFT", c);
+  c = await yes(me, r, "agree and hold 500");
+  check("Voice: 'agree and hold 500' as the answer does it", /500 rupees is held/.test(c.data.say) && (await status()) === "HELD", c);
+
+  r = await say(akshat, "open the camera");
+  check("Voice: 'open the camera' goes to the right part", r.data.camera && r.data.goto === `${url}/part/1/submit`, r);
+  r = await say(me, "open the camera", url);
+  check("Voice: the payer can't send photos", /Only Akshat/.test(r.data.say), r);
+  r = await say(me, "go back", url);
+  check("Voice: 'go back' and 'go home'", r.data.back && (await say(me, "go home", url)).data.goto === "/", r);
+  const spare = await say(me, deal(700), "/new/deal", { phone: "9000000123" });
+  r = await yes(me, spare);
+  check("Voice: a number that isn't on the app is said so", /isn't on Proviso yet/.test(r.data.say), r);
+  const asked = (app.log().match(/FAKE_GEMINI_SAW/g) ?? []).length;
+  check("Voice: everyday commands didn't need the AI", asked === 2, asked);
+  app.stop();
+  app.clean();
+}
+
 async function expiry() {
   const app = await startApp({ GEMINI_API_KEY: "fake", NODE_OPTIONS: `--import ${pathToFileURL("scripts/lib/fake-gemini.mjs").href} --import ${pathToFileURL("scripts/lib/fast-clock.mjs").href}` });
   const b = browser(app.base);
   await b.register("Vedant");
-  const card = (await b.post("/api/voice", { audio: cmd("new_deal", "Pay Akshat 6000") })).data.card;
+  const card = (await b.post("/api/voice", { audio: cmd("new_deal", 'Pay Akshat 6000 =>{"problem":"","title":"P","payer":"Vedant","worker":"Akshat","parts":[{"title":"P","requirement":"A poster","quote":"x","amount_rupees":6000,"due_at":"","late_percent":0}]}') })).data.card;
   await new Promise((r) => setTimeout(r, 2500)); // over a minute on the app's clock
   const r = await b.post("/api/voice/confirm", { id: card.id, answer: "yes" });
   check("A question expires after 60 seconds", /closed/.test(r.data.say), r);
@@ -137,7 +192,7 @@ async function sampleMode() {
   await b.register("Vedant");
   let r = await b.post("/api/voice", { sample: true });
   r = await b.post("/api/voice/confirm", { id: r.data.card.id, answer: "yes" });
-  const deal = (await b.get(`/api/deals/${r.data.goto?.split("/").pop()}`)).data;
+  const deal = (await b.get(`/api/deals/${dealIn(r)}`)).data;
   check("Without an AI key, the sample sentence makes a Rs 6,000 deal", deal?.parts?.[0].amountPaise === 600000 && deal.payer === "Vedant" && deal.aiMode === "sample" && deal.parts[0].quoteFound, r);
   app.stop();
   app.clean();
@@ -170,7 +225,7 @@ async function realAudio() {
     const r = await who.post("/api/voice", { audio: audio[key] });
     if (r.data?.kind !== "card") return { r };
     const made = await who.post("/api/voice/confirm", { id: r.data.card.id, answer: "yes" });
-    const id = made.data?.goto?.split("/").pop();
+    const id = dealIn(made);
     return { r: made, heard: r.data.heard, deal: id && (await who.get(`/api/deals/${id}`)).data };
   };
   const line = (d) => d && `${d.payer} pays ${d.worker} Rs ${d.parts.map((p) => p.amountPaise / 100)}: ${d.parts.map((p) => p.requirement)}`;
@@ -191,7 +246,7 @@ async function realAudio() {
   console.log("      asks:", noAmount.r.data?.say);
 
   const status = await b.post("/api/voice", { audio: audio.status });
-  check("Real voice: a question gets a status answer", status.data?.kind === "say" && /waiting|join/i.test(status.data.say), status);
+  check("Real voice: a question gets a status answer", status.data?.kind === "say" && /waiting|send the deal/i.test(status.data.say), status);
   const card = (await b.post("/api/voice", { sample: true })).data.card.id;
   const but = await b.post("/api/voice/confirm", { id: card, audio: audio.but });
   check("Real voice: 'Yes, but make it five thousand' is not a yes", but.data?.kind === "unclear", but);
@@ -214,9 +269,10 @@ async function sides() {
   const say = async (text) => {
     const b = browser(app.base);
     await b.register("Vedant");
-    const card = (await b.post("/api/voice", { sample: true })).data.card.id;
-    const r = await b.post("/api/voice/confirm", { id: card, answer: "yes", text });
-    return r.data?.goto ? (await b.get(`/api/deals/${r.data.goto.split("/").pop()}`)).data : r;
+    const c = await b.post("/api/voice", { text });
+    if (c.data?.kind !== "card") return c;
+    const r = await b.post("/api/voice/confirm", { id: c.data.card.id, answer: "yes" });
+    return r.data?.goto ? (await b.get(`/api/deals/${dealIn(r)}`)).data : r;
   };
   const take = ["take 6000 from Yash when I deliver the wooden lamp to him", "Yash se 6000 lena hai jab main usko lamp de dun", "collect 2500 from Akshat once I send him the logo file"];
   const pay = ["pay Akshat 6000 when he sends the poster", "Akshat ko 6000 dena jab wo poster bana ke bhej de", "Yash ko 500 de dena jab laal dabba mil jaye"];
@@ -227,4 +283,4 @@ async function sides() {
 }
 
 const real = process.argv.includes("real");
-await runGroups(process.argv.includes("sides") ? [sides] : real ? [realAudio] : [rules, yesNo, managing, expiry, sampleMode]);
+await runGroups(process.argv.includes("sides") ? [sides] : real ? [realAudio] : [rules, yesNo, managing, handsFree, expiry, sampleMode]);

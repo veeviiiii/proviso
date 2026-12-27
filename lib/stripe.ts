@@ -10,7 +10,7 @@ function client() {
   const key = process.env.STRIPE_SECRET_KEY?.trim();
   if (!key) throw new AppError("The Stripe key is missing, so this payment can't be changed right now.", 503);
   if (key.includes("_live_")) throw new AppError("This app only works with Stripe test keys. The key it was given is a live one.", 503);
-  return new Stripe(key, { timeout: 15_000, maxNetworkRetries: 2 });
+  return new Stripe(key, { timeout: 15_000, maxNetworkRetries: 3 });
 }
 
 const isSim = (holdId: string) => holdId.startsWith("sim_");
@@ -20,7 +20,8 @@ function friendly(e: unknown): AppError {
   console.error("Stripe error:", (e as Error)?.message);
   if (e instanceof Stripe.errors.StripeCardError) return new AppError(`The card was refused: ${e.message}`, 402);
   if (e instanceof Stripe.errors.StripeAuthenticationError) return new AppError("Stripe did not accept the test key. It may have expired.", 503);
-  if (e instanceof Stripe.errors.StripeConnectionError) return new AppError("Couldn't reach Stripe. Please try again.", 503);
+  if (e instanceof Stripe.errors.StripeConnectionError)
+    return Object.assign(new AppError("The internet dropped while talking to Stripe. Please try again.", 503), { unknownOutcome: true });
   return new AppError("Stripe couldn't do that. Please try again.", 502);
 }
 

@@ -152,7 +152,8 @@ const SPOKEN_RULES = `- One person is telling the app what deal to set up. "I", 
 - speaker_is: the side the speaker is on.
 - "Pay X" means the speaker is the payer and X is the worker. "Take" or "collect" money from X means X is the payer and the speaker is the worker.
 - The other person has not agreed yet. That is fine: the app will ask them. Never report that as a problem.
-- Later lines may answer an earlier question. Put everything together.
+- Later lines may answer an earlier question or correct something. Put everything together. The latest words win.
+- Words may be slightly misheard. Fix obvious slips in the requirement, but never change an amount or a name.
 - The work must be something a web page or a photo can prove. "When the work is done" alone is too vague. A named product being delivered is clear enough, because a photo can show it.
 - If the amount, the other person or the work is missing or too vague, do not guess: set problem to one short question that asks for it, such as "What should Akshat deliver?", and parts to [].`;
 
@@ -179,33 +180,40 @@ Rules:
   return (messages ?? []).map((m) => `${flat(m.name)}: ${flat(m.text)}`).join("\n");
 }
 
-export const VOICE_ACTIONS = ["new_deal", "hold_money", "submit_work", "pay_part", "keep_holding", "status", "none"] as const;
+export const VOICE_ACTIONS = [
+  "new_deal", "hold_money", "submit_work", "pay_part", "keep_holding", "status",
+  "join", "decline", "open_deal", "go_home", "start_new", "camera", "help", "none",
+] as const;
 export type Heard = { heard: string; action: (typeof VOICE_ACTIONS)[number]; deal: number; part: number };
 
 const TRANSCRIBE =
   'Write exactly what was said. It may be English, Hindi or a mix. Write Hindi in English letters, and numbers as digits. If there is no clear speech, use "". Never guess at words you could not hear.';
 
-/** Turns speech into words and picks one action from a fixed list. Code decides whether it is allowed. */
-export async function hearCommand(wav: Buffer, deals: string): Promise<Heard> {
+/** Picks one action from a fixed list, from speech or from words already recognised. Code decides whether it is allowed. */
+export async function hearCommand(said: Buffer | string, deals: string): Promise<Heard> {
   if (aiMode() === "sample") throw NO_KEY();
   const r = await ask<Heard>(
-    `You listen to one person telling a payments app what to do.
+    `One person is telling a payments app what to do, by voice. Words may be slightly misheard.
 ${DATA_RULE}
-heard: ${TRANSCRIBE}
+heard: ${typeof said === "string" ? "copy their words exactly" : TRANSCRIBE}
 action: the one thing they want:
 - new_deal: set up a new deal, such as "pay Akshat 6000 when he sends the poster" or "take 6000 from Yash when I deliver the lamp". It mentions an amount and a condition or a person, for something not already in their deals.
-- hold_money: agree to an existing deal and hold its money.
+- hold_money: hold, block or lock the money for an existing deal, such as "agree and hold 500".
 - submit_work: hand in finished work for a part.
 - pay_part: pay for a part that already exists.
 - keep_holding: don't pay for a part yet.
 - status: a question about what is happening, missing or waiting.
+- join: agree to a deal someone else sent them. decline: say no to it.
+- open_deal: open or show one of their deals. go_home: go to the first page or the list of deals.
+- start_new: start a new deal without saying what it is yet.
+- camera: open the camera or take a photo. help: ask what they can say.
 - none: anything else, or unclear.
 deal: the number of the deal they mean, or 0 if they don't say which. part: the number of the part they mean, or 0 if they don't say.`,
-    [{ text: `Their deals:\n${asData("deals", deals || "(none)")}` }, { inlineData: { mimeType: "audio/wav", data: wav.toString("base64") } }],
+    [{ text: `Their deals:\n${asData("deals", deals || "(none)")}` }, typeof said === "string" ? { text: `Their words:\n${asData("words", said)}` } : { inlineData: { mimeType: "audio/wav", data: said.toString("base64") } }],
     obj({ heard: str, action: { type: "string", enum: VOICE_ACTIONS }, deal: { type: "integer" }, part: { type: "integer" } }),
   );
   return {
-    heard: String(r.heard ?? "").trim(),
+    heard: typeof said === "string" ? said : String(r.heard ?? "").trim(),
     action: VOICE_ACTIONS.includes(r.action) ? r.action : "none",
     deal: Number(r.deal) || 0,
     part: Number(r.part) || 0,

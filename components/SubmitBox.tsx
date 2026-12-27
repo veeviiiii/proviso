@@ -1,65 +1,59 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { workDrafts } from "@/lib/drafts";
 import type { Work } from "@/lib/types";
-import { Button, ErrorNote } from "./ui";
+import { PhotoPicker } from "./PhotoPicker";
+import { Button } from "./ui";
 
-export function SubmitBox({ onDraft, onSubmit, readPhoto }: { onDraft: (work: Work) => void; onSubmit: (work: Work) => void; readPhoto: (file: File) => Promise<string> }) {
-  const [link, setLink] = useState("");
-  const [note, setNote] = useState("");
-  const [photo, setPhoto] = useState("");
-  const [problem, setProblem] = useState("");
+/** Add a photo or a link, then send it. What is added is kept if you leave the page and come back. */
+export function SubmitBox({ partId, samples, onSubmit }: { partId: string; samples: boolean; onSubmit: (work: Work) => void }) {
+  const [start] = useState(() => workDrafts.get(partId));
+  const [link, setLink] = useState(start?.link ?? "");
+  const [note, setNote] = useState(start?.note ?? "");
+  const [photo, setPhoto] = useState(start?.photo ?? "");
+  const work: Work = photo ? { photo, note } : { link, note };
   // Shared with the voice button, so "submit this" knows what "this" is.
   useEffect(() => {
-    onDraft(photo ? { photo, note } : { link, note });
-  }, [link, note, photo]); // eslint-disable-line
-  const field = "min-h-11 w-full rounded-lg border border-line bg-bg px-3 py-2";
+    workDrafts.set(partId, photo ? { photo, note } : { link, note });
+  }, [partId, link, note, photo]);
+  const field = "min-h-11 w-full rounded-lg border border-line bg-surface px-3 py-2";
   return (
     <form
-      className="space-y-3 border-t border-line pt-3"
+      className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit(photo ? { photo, note } : { link, note });
+        onSubmit(work);
       }}
     >
-      <label className="block">
-        <span className="mb-1 block font-medium">Link to the finished work</span>
-        <input className={field} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" autoCapitalize="none" autoCorrect="off" />
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" quiet onClick={() => setLink("/demo-site/1")}>
-          Sample page 1: no order form
-        </Button>
-        <Button type="button" quiet onClick={() => setLink("/demo-site/2")}>
-          Sample page 2: with order form
-        </Button>
-      </div>
-      <label className="block">
-        <span className="mb-1 block font-medium">Or a photo of it</span>
-        <input
-          type="file"
-          accept="image/*"
-          className={field}
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            setProblem("");
-            try {
-              setPhoto(file ? await readPhoto(file) : "");
-            } catch (err) {
-              setPhoto("");
-              setProblem((err as Error).message);
-            }
-          }}
-        />
-      </label>
-      <ErrorNote>{problem}</ErrorNote>
-      {photo && <img src={photo} alt="The photo you chose" className="max-h-48 rounded-lg" />}
+      <section className="space-y-2">
+        <h2 className="font-medium">A photo of the work</h2>
+        <PhotoPicker photo={photo} onPhoto={setPhoto} />
+      </section>
+      {!photo && (
+        <section className="space-y-2">
+          <label className="block">
+            <span className="mb-1 block font-medium">Or a link to it</span>
+            <input className={field} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" inputMode="url" autoCapitalize="none" autoCorrect="off" />
+          </label>
+          {samples && (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" quiet onClick={() => setLink("/demo-site/1")}>
+                Sample page 1: no order form
+              </Button>
+              <Button type="button" quiet onClick={() => setLink("/demo-site/2")}>
+                Sample page 2: with order form
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
       <label className="block">
         <span className="mb-1 block font-medium">Note (optional)</span>
         <input className={field} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <Button type="submit" disabled={!link.trim() && !photo}>
-        Submit work
+      <Button type="submit" disabled={!link.trim() && !photo} className="w-full sm:w-auto">
+        Send it to be checked
       </Button>
     </form>
   );

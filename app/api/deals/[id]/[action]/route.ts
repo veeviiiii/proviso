@@ -1,6 +1,6 @@
 import { answer, readBody } from "@/lib/api";
-import { chooseSide, decide, fundDeal, makeLate, submitWork, viewDeal } from "@/lib/engine";
-import { keysFor, publicOrigin, requirePerson, saveKeys } from "@/lib/session";
+import { chooseSide, decide, fundDeal, makeLate, sendInvite, submitWork, viewDeal } from "@/lib/engine";
+import { keysFor, publicOrigin, readPhone, requirePerson, saveKeys } from "@/lib/session";
 import { AppError, type Side } from "@/lib/types";
 
 export const POST = (req: Request, { params }: { params: Promise<{ id: string; action: string }> }) =>
@@ -17,6 +17,7 @@ export const POST = (req: Request, { params }: { params: Promise<{ id: string; a
     else if (action === "decide") await decide(id, key, partId, body.decision);
     else if (action === "late") await makeLate(id, key);
     else if (action === "side") await saveKeys(id, (keys = await chooseSide(id, key, as, await requirePerson())));
+    else if (action === "invite") await sendInvite(id, keys, readPhone(body.phone), await requirePerson());
     else throw new AppError("Unknown action.", 404);
     return viewDeal(id, Object.keys(keys) as Side[], await publicOrigin());
   });

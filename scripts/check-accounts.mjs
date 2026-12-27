@@ -52,7 +52,51 @@ async function handshake() {
   await worker.post(`${url}/submit`, { as: "worker", partId: p2.id, link: "/demo-site/2" });
   r = await a.get(url);
   check("Two phones finish the deal: both parts paid", r.data.parts.every((p) => p.status === "PAID"), r);
-  check("Both lists say finished", (await a.get("/api/account")).data.deals[0].next === "Finished" && (await worker.get("/api/account")).data.deals[0].next === "Finished");
+  check("Both lists say finished", (await a.get("/api/account")).data.deals[0].next === "This deal is finished" && (await worker.get("/api/account")).data.deals[0].next === "This deal is finished");
+  app.stop();
+  app.clean();
+}
+
+/** Sending a deal to a mobile number, and saying no to one. */
+async function byNumber() {
+  let app = await startApp();
+  const a = browser(app.base);
+  await join(a, "Vedant", "9876543210");
+  const ids = [];
+  for (let i = 0; i < 3; i++) ids.push((await a.post("/api/deals", { chat: SAMPLE })).data.id);
+  app.stop();
+  app.editDb((db) => ids.forEach((id) => (db.deals[id].sample = false)));
+  app = await startApp({}, app.dir);
+  a.base = app.base;
+  const [w, x] = [browser(app.base), browser(app.base)];
+  await Promise.all([join(w, "Akshat", "9123456780"), join(x, "Stranger", "9123456781")]);
+  for (const id of ids) await a.post(`/api/deals/${id}/side`, { as: "payer" });
+  const [one, two, three] = ids.map((id) => `/api/deals/${id}`);
+
+  let r = await a.post(`${one}/invite`, { as: "payer", phone: "9876543210" });
+  check("You can't send a deal to your own number", r.status === 400, r);
+  check("A stranger can't send your deal on", (await x.post(`${one}/invite`, { as: "payer", phone: "9123456781" })).status === 404);
+  check("A bad number is refused", (await a.post(`${one}/invite`, { as: "payer", phone: "12345" })).status === 400);
+  r = await a.post(`${one}/invite`, { as: "payer", phone: "+91 91234 56780" });
+  check("Sending to a registered number says they are on the app", r.data?.invite?.registered === true && r.data.invite.phone === "9123456780", r);
+  let list = (await w.get("/api/account")).data;
+  check("The deal shows up for that number, and nobody else", list.incoming.length === 1 && list.incoming[0].from === "Vedant" && (await x.get("/api/account")).data.incoming.length === 0, list);
+  const token = list.incoming[0].token;
+  check("Someone with the link but another number can't take it", (await x.post(`/api/join/${token}`, {})).status === 403 && (await x.post(`/api/join/${token}`, { decline: true })).status === 403);
+  check("The right number can agree", (await w.post(`/api/join/${token}`, {})).status === 200 && (await a.get(one)).data.bothAgreed);
+  check("Afterwards they are in each other's contacts", (await a.get("/api/account")).data.contacts[0]?.phone === "9123456780");
+
+  await a.post(`${two}/invite`, { as: "payer", phone: "9123456780" });
+  const no = (await w.get("/api/account")).data.incoming[0].token;
+  r = await w.post(`/api/join/${no}`, { decline: true });
+  const closed = (await a.get(two)).data;
+  check("Saying no closes the deal, and the payer sees it", r.data?.declined && closed.declinedBy === "Akshat" && !closed.invite, closed);
+  check("After a no, nobody can join or hold money", (await w.post(`/api/join/${no}`, {})).status === 404 && (await a.post(`${two}/fund`, { as: "payer" })).status === 409);
+  r = await a.post(`${three}/invite`, { as: "payer", phone: "9000000009" });
+  check("An unregistered number is reported as not on the app yet", r.data?.invite?.registered === false, r);
+  const late = browser(app.base);
+  await join(late, "Yash", "9000000009");
+  check("...and the deal is waiting when they register", (await late.get("/api/account")).data.incoming.length === 1);
   app.stop();
   app.clean();
 }
@@ -83,4 +127,4 @@ async function signIn() {
   app.clean();
 }
 
-await runGroups([handshake, signIn]);
+await runGroups([handshake, byNumber, signIn]);

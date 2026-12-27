@@ -24,6 +24,7 @@ export type Part = {
   latePercent: number;
   status: PartStatus;
   holdId?: string;
+  holdAttempt?: number;
   submission?: Submission;
   verdict?: Verdict;
   message?: string; // plain-words note about the last thing that went wrong
@@ -50,7 +51,9 @@ export type Deal = {
   strayHolds: string[]; // holds that could not be cancelled yet
   parts: Part[];
   people?: Partial<Record<Side, Person>>; // who has agreed, once they are signed in
-  invite?: { token: string; side: Side }; // open until the other person joins
+  invite?: { token: string; side: Side; phone?: string }; // open until the other person joins; a phone locks it to that number
+  invitePhone?: string; // kept until the creator's side is known
+  declinedBy?: string;
 };
 
 export type SideKeys = Partial<Record<Side, string>>;
@@ -69,16 +72,21 @@ export type Account = {
 export type Db = { deals: Record<string, Deal>; sessions: Record<string, Session>; accounts: Record<string, Account> };
 
 /** What the browser is allowed to see. No keys. */
-export type DealView = Omit<Deal, "payerKey" | "workerKey" | "fundAttempt" | "strayHolds" | "people" | "invite"> & {
+export type DealView = Omit<Deal, "payerKey" | "workerKey" | "fundAttempt" | "strayHolds" | "people" | "invite" | "invitePhone"> & {
   sides: Side[];
   bothAgreed: boolean;
-  invite?: { url: string; side: Side };
+  sideChosen: boolean;
+  invite?: { url: string; side: Side; phone?: string; registered?: boolean };
   contact?: { name: string; phone: string }; // the other person
 };
 export type DealSummary = { id: string; title: string; payer: string; worker: string; totalPaise: number; next: string; onYou: boolean };
+export type Incoming = { token: string; title: string; from: string; side: Side; totalPaise: number };
+export type Contact = { name: string; phone: string };
 
 /** An error whose message is safe and useful to show to people. */
 export class AppError extends Error {
+  /** True when we can't know if the other service did it, so the same request must be repeated, not a new one. */
+  unknownOutcome = false;
   constructor(message: string, public status = 400) {
     super(message);
   }

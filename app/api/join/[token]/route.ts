@@ -1,5 +1,5 @@
 import { answer, readBody } from "@/lib/api";
-import { joinDeal, viewInvite } from "@/lib/engine";
+import { declineDeal, joinDeal, viewInvite } from "@/lib/engine";
 import { requirePerson, saveKeys } from "@/lib/session";
 
 type Ctx = { params: Promise<{ token: string }> };
@@ -8,8 +8,11 @@ export const GET = (_: Request, { params }: Ctx) => answer(async () => viewInvit
 
 export const POST = (req: Request, { params }: Ctx) =>
   answer(async () => {
-    await readBody(req);
-    const { id, keys } = await joinDeal((await params).token, await requirePerson());
+    const { decline } = await readBody(req);
+    const { token } = await params;
+    const person = await requirePerson();
+    if (decline === true) return declineDeal(token, person).then(() => ({ declined: true }));
+    const { id, keys } = await joinDeal(token, person);
     await saveKeys(id, keys);
     return { id };
   });

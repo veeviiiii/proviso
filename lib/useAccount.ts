@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { send } from "./browser";
-import type { DealSummary } from "./types";
+import type { Contact, DealSummary, Incoming } from "./types";
 
-export type AccountInfo = { me: { name: string; phone: string } | null; deals: DealSummary[] };
+export type AccountInfo = { me: { name: string; phone: string } | null; deals: DealSummary[]; incoming: Incoming[]; contacts: Contact[] };
 
 /** Who is signed in, and their deals. `info` is null until loaded. */
 export function useAccount() {

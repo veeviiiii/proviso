@@ -6,21 +6,21 @@ import { useVoice } from "@/lib/useVoice";
 /** The mic button and its sheet, on every page. */
 export function Voice({ sample }: { sample: boolean }) {
   const v = useVoice();
-  if (!v.open) return <MicButton onClick={sample ? v.show : v.talk} />;
+  if (!v.open) return <MicButton phase={v.phase} onClick={v.tapMic} />;
   return (
     <VoiceSheet
       phase={v.phase}
-      heard={v.reply?.heard}
+      heard={v.heard}
       say={v.reply?.say}
       card={v.reply?.card}
-      text={v.text}
       error={v.error}
+      noSound={v.noSound}
       sample={sample}
-      onTalk={v.talk}
-      onTap={v.tap}
-      onEdit={v.edit}
+      onMic={v.tapMic}
+      onAnswer={v.tapAnswer}
       onSample={v.useSample}
-      onClose={v.close}
+      onHide={v.hide}
+      onOff={v.turnOff}
     />
   );
 }

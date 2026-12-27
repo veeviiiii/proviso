@@ -3,9 +3,10 @@ import { aiMode, judge, readChat, type ReadResult } from "./ai";
 import { LIMITS, isSampleChat } from "./config";
 import { openLink, readImage } from "./evidence";
 import { isLate, payablePaise } from "./money";
+import { nextStep, type Step } from "./steps";
 import { deletePhoto, readDb, readPhoto, savePhoto, withLock } from "./store";
 import * as stripe from "./stripe";
-import { AppError, type Db, type Deal, type DealSummary, type DealView, type Part, type Person, type Side, type SideKeys, type Verdict } from "./types";
+import { AppError, type Db, type Contact, type Deal, type DealSummary, type Incoming, type DealView, type Part, type Person, type Side, type SideKeys, type Verdict } from "./types";
 
 // The only file that changes a deal.
 
@@ -69,13 +70,17 @@ function toParts(chat: string, read: ReadResult): Part[] {
 }
 
 const other = (side: Side): Side => (side === "payer" ? "worker" : "payer");
+const totalOf = (deal: Deal) => deal.parts.reduce((n, p) => n + p.amountPaise, 0);
+const pick = ({ next, onYou }: Step) => ({ next: onYou ? `Your turn: ${next}` : next, onYou });
+const sideChosen = (deal: Deal) => deal.sample || !!(deal.people?.payer || deal.people?.worker);
 export const bothAgreed = (deal: Deal) => deal.sample || !!(deal.people?.payer && deal.people.worker);
 
 /** One person takes a side, and an invite opens for the other one. */
 function takeSide(deal: Deal, side: Side, person: Person) {
   deal.people = { ...deal.people, [side]: person };
   deal[side] = person.name;
-  if (!deal.people[other(side)]) deal.invite = { token: secret(), side: other(side) };
+  if (!deal.people[other(side)]) deal.invite = { token: secret(), side: other(side), phone: deal.invitePhone };
+  deal.invitePhone = undefined;
 }
 
 /** Works out which side someone is on from the names in the chat, if exactly one matches. */
@@ -86,15 +91,18 @@ function guessSide(read: ReadResult, name: string): Side | null {
   return payer === worker ? null : payer ? "payer" : "worker";
 }
 
-/** Returns the keys the creator should keep: both for the sample deal, or until they say which side they are on. */
-export async function createDeal(chatInput: unknown, person: Person | null, spoken = false): Promise<{ id: string; keys: SideKeys }> {
-  const chat = typeof chatInput === "string" ? chatInput.trim() : "";
-  if (!chat) throw new AppError("Please paste a chat first.");
+export type NewDeal = { chat: unknown; spoken?: boolean; phone?: string };
+
+/** Reads the chat or instruction and works out the whole deal, but saves nothing yet. */
+export async function prepareDeal(input: NewDeal, person: Person | null): Promise<Deal> {
+  const chat = typeof input.chat === "string" ? input.chat.trim() : "";
+  if (!chat) throw new AppError("Please say, paste or upload the deal first.");
   if (chat.length > LIMITS.chatChars) throw new AppError("That chat is too long. Please paste only the part about the deal.");
-  const sample = !spoken && isSampleChat(chat);
-  if (!sample && !person) throw new AppError("Please sign in to make your own deal. The sample chat works without signing in.", 401);
+  const sample = !input.spoken && isSampleChat(chat);
+  if (!sample && !person) throw new AppError("Please sign in to make your own deal.", 401);
+  if (input.phone && input.phone === person?.phone) throw new AppError("That is your own number. Please enter the other person's.");
   const mode = aiMode();
-  const read = await readChat(chat, spoken ? person?.name : undefined);
+  const read = await readChat(chat, input.spoken ? person?.name : undefined);
   const parts = toParts(chat, read);
   const deal: Deal = {
     id: randomBytes(8).toString("hex"),
@@ -106,20 +114,38 @@ export async function createDeal(chatInput: unknown, person: Person | null, spok
     payerKey: secret(),
     workerKey: secret(),
     sample,
-    spoken: spoken || undefined,
+    spoken: input.spoken || undefined,
     aiMode: mode,
     fundAttempt: 0,
     strayHolds: [],
     parts,
+    invitePhone: sample ? undefined : input.phone,
   };
   const side = !sample && person ? guessSide(read, person.name) : null;
   if (side) takeSide(deal, side, person!);
+  return deal;
+}
+
+/** Saves a prepared deal. Returns the keys the creator keeps: both for the sample deal, or until they say which side they are on. */
+export async function saveDeal(deal: Deal): Promise<{ id: string; keys: SideKeys }> {
+  deal.parts.forEach((p) => checkDeadline(p.dueAt));
   await withLock((db) => {
     db.deals[deal.id] = deal;
   });
   const keys: SideKeys = { payer: deal.payerKey, worker: deal.workerKey };
-  if (side) delete keys[other(side)];
+  if (deal.invite) delete keys[deal.invite.side];
   return { id: deal.id, keys };
+}
+
+/** Sends the open invite to one mobile number. From then on only that number can answer it. */
+export function sendInvite(id: string, keys: SideKeys, phone: string, person: Person) {
+  return withLock((db) => {
+    const deal = findDeal(db, id);
+    if (!deal.invite) throw new AppError(sideChosen(deal) ? "The other person has already answered." : "Please say which side you are on first.", 409);
+    requireKey(deal, other(deal.invite.side), keys[other(deal.invite.side)] ?? "");
+    if (phone === person.phone) throw new AppError("That is your own number. Please enter the other person's.");
+    deal.invite.phone = phone;
+  });
 }
 
 /** The creator says which side they are on. They keep only that side's key. */
@@ -143,33 +169,56 @@ function findInvite(db: Db, token: string) {
 export async function viewInvite(token: string) {
   const { deal, side } = findInvite(await readDb(), token);
   const { title, payer, worker, parts } = deal;
-  return { title, payer, worker, side, from: deal.people![other(side)]!.name, parts };
+  return { title, payer, worker, side, from: deal.people![other(side)]!.name, parts, dealId: deal.id };
+}
+
+function checkGuest(deal: Deal, side: Side, person: Person) {
+  if (deal.people?.[other(side)]?.accountId === person.accountId) throw new AppError("This invite is for the other person. Please send them the link.", 409);
+  if (deal.invite!.phone && deal.invite!.phone !== person.phone)
+    throw new AppError(`This deal was sent to the number ending ${deal.invite!.phone.slice(-2)}. Please sign in with that number.`, 403);
+}
+
+/** The other person says no. The deal closes, and no money was ever held. */
+export function declineDeal(token: string, person: Person): Promise<void> {
+  return withLock((db) => {
+    const { deal, side } = findInvite(db, token);
+    checkGuest(deal, side, person);
+    deal.invite = undefined;
+    deal.declinedBy = person.name;
+  });
 }
 
 /** The other person agrees and joins. The invite then stops working. */
 export function joinDeal(token: string, person: Person): Promise<{ id: string; keys: SideKeys }> {
   return withLock((db) => {
     const { deal, side } = findInvite(db, token);
-    if (deal.people?.[other(side)]?.accountId === person.accountId)
-      throw new AppError("This invite is for the other person. Please send them the link.", 409);
+    checkGuest(deal, side, person);
     takeSide(deal, side, person);
     deal.invite = undefined;
     return { id: deal.id, keys: { [side]: side === "payer" ? deal.payerKey : deal.workerKey } };
   });
 }
 
-/** In plain words: what has to happen next, and whether it is this person's turn. */
-export function nextStep(deal: Deal, side: Side | null): { next: string; onYou: boolean } {
-  const turn = (who: Side, what: string) =>
-    side === who ? { next: `Your turn: ${what}`, onYou: true } : { next: `Waiting for ${deal[who]} to ${what}`, onYou: false };
-  const has = (s: Part["status"]) => deal.parts.some((p) => p.status === s);
-  if (!deal.sample && !deal.people?.payer && !deal.people?.worker) return { next: "Your turn: say which side you are on", onYou: true };
-  if (!bothAgreed(deal)) return { next: `Waiting for ${deal[deal.invite!.side]} to join`, onYou: false };
-  if (has("DRAFT")) return turn("payer", "agree and hold the money");
-  if (has("ASK")) return turn("payer", "decide on a part");
-  if (has("CHECKING")) return { next: "Checking the work now", onYou: false };
-  if (has("HELD")) return turn("worker", "submit the work");
-  return { next: "Finished", onYou: false };
+const stepOf = (deal: Deal, side: Side | null) => nextStep({ ...deal, bothAgreed: bothAgreed(deal), sideChosen: sideChosen(deal) }, side);
+export const dealStep = stepOf;
+
+export const isRegistered = async (phone: string) => Object.values((await readDb()).accounts).some((a) => a.phone === phone);
+
+/** Deals sent to this person's number that they haven't answered yet. */
+export async function listIncoming(person: Person): Promise<Incoming[]> {
+  return Object.values((await readDb()).deals)
+    .filter((d) => d.invite?.phone === person.phone)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((d) => ({ token: d.invite!.token, title: d.title, from: d[other(d.invite!.side)], side: d.invite!.side, totalPaise: totalOf(d) }));
+}
+
+/** People this person already has a deal with, newest first. */
+export async function listContacts(mine: Record<string, SideKeys>, person: Person): Promise<Contact[]> {
+  const { deals } = await readDb();
+  const found = new Map<string, string>();
+  for (const id of Object.keys(mine).reverse())
+    for (const p of Object.values((Object.hasOwn(deals, id) && deals[id].people) || {})) if (p.accountId !== person.accountId && !found.has(p.phone)) found.set(p.phone, p.name);
+  return [...found].map(([phone, name]) => ({ phone, name }));
 }
 
 export async function listDeals(mine: Record<string, SideKeys>): Promise<DealSummary[]> {
@@ -179,20 +228,25 @@ export async function listDeals(mine: Record<string, SideKeys>): Promise<DealSum
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((d) => {
       const sides = Object.keys(mine[d.id]) as Side[];
-      const totalPaise = d.parts.reduce((n, p) => n + p.amountPaise, 0);
-      return { id: d.id, title: d.title, payer: d.payer, worker: d.worker, totalPaise, ...nextStep(d, sides.length === 1 ? sides[0] : null) };
+      return { id: d.id, title: d.title, payer: d.payer, worker: d.worker, totalPaise: totalOf(d), ...pick(stepOf(d, sides.length === 1 ? sides[0] : null)) };
     });
 }
 
 export async function viewDeal(id: string, sides: Side[], origin: string): Promise<DealView> {
   const deal = findDeal(await readDb(), id);
-  const { payerKey: _p, workerKey: _w, fundAttempt: _f, strayHolds: _s, people, invite, ...rest } = deal;
+  const { payerKey: _p, workerKey: _w, fundAttempt: _f, strayHolds: _s, invitePhone: _i, people, invite, ...rest } = deal;
   const them = sides.length === 1 ? people?.[other(sides[0])] : undefined;
   return {
     ...rest,
     sides,
     bothAgreed: bothAgreed(deal),
-    invite: invite && { url: `${origin}/join/${invite.token}`, side: invite.side },
+    sideChosen: sideChosen(deal),
+    invite: invite && {
+      url: `${origin}/join/${invite.token}`,
+      side: invite.side,
+      phone: invite.phone,
+      registered: !!invite.phone && (await isRegistered(invite.phone)),
+    },
     contact: them && { name: them.name, phone: them.phone },
   };
 }
@@ -206,16 +260,22 @@ export function fundDeal(id: string, key: string) {
     if (deal.parts.some((p) => p.status !== "DRAFT")) throw new AppError("The money for this deal is already held.", 409);
     deal.parts.forEach((p) => checkDeadline(p.dueAt));
 
-    // The attempt number changes only after a failure, so repeating a request that crashed reuses the same holds.
+    // A part's attempt number changes only when we know how its last hold ended. If the internet dropped,
+    // the same request is repeated, and Stripe returns the hold it may already have made.
     const results = await Promise.allSettled(
-      deal.parts.map((p) => stripe.hold(p.amountPaise, `Proviso: ${p.title}`.slice(0, 200), `hold:${deal.id}:${p.id}:${deal.fundAttempt}`)),
+      deal.parts.map((p) => stripe.hold(p.amountPaise, `Proviso: ${p.title}`.slice(0, 200), `hold:${deal.id}:${p.id}:${p.holdAttempt ?? deal.fundAttempt}`)),
     );
     const failed = results.find((r) => r.status === "rejected");
     if (failed) {
-      deal.fundAttempt++;
+      results.forEach((r, i) => {
+        const unknown = r.status === "rejected" && r.reason instanceof AppError && r.reason.unknownOutcome;
+        if (!unknown) deal.parts[i].holdAttempt = (deal.parts[i].holdAttempt ?? deal.fundAttempt) + 1;
+      });
       const made = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
       await cancelAll(deal, made);
       const why = failed.reason instanceof AppError ? failed.reason.message : "Something went wrong.";
+      if (results.some((r) => r.status === "rejected" && r.reason instanceof AppError && r.reason.unknownOutcome))
+        throw new AppError(`${why} We can't tell yet if a hold went through. Trying again is safe: nothing is ever held twice.`, 503);
       throw new AppError(
         `${why} No money is held${deal.strayHolds.length ? ", except a hold we couldn't cancel. It will end by itself within 7 days" : ""}.`,
         402,

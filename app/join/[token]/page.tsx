@@ -4,8 +4,9 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AccountForm } from "@/components/AccountForm";
 import { TermsList } from "@/components/TermsList";
-import { Button, ErrorNote } from "@/components/ui";
+import { Button, ErrorNote, LinkButton, StepPage } from "@/components/ui";
 import { send } from "@/lib/browser";
+import { lastAction } from "@/lib/drafts";
 import type { Part, Side } from "@/lib/types";
 import { useAccount } from "@/lib/useAccount";
 
@@ -23,42 +24,48 @@ export default function JoinPage() {
     send<Invite>(`/api/join/${token}`).then(setInvite, (e) => setError(e.message));
   }, [token]);
 
-  async function join() {
+  async function answer(decline: boolean) {
     setBusy(true);
     setError("");
+    lastAction.at = Date.now() + 5_000;
     try {
-      const { id } = await send<{ id: string }>(`/api/join/${token}`, {});
-      router.push(`/deal/${id}`);
+      const r = await send<{ id?: string }>(`/api/join/${token}`, { decline });
+      router.push(r.id ? `/deal/${r.id}/done/joined` : "/");
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
     }
   }
 
-  if (!invite) return error ? <ErrorNote>{error}</ErrorNote> : <p className="text-muted">Opening the invite…</p>;
+  if (!invite)
+    return error ? (
+      <StepPage title="We couldn’t open this deal">
+        <ErrorNote>{error}</ErrorNote>
+        <LinkButton href="/">Go to your deals</LinkButton>
+      </StepPage>
+    ) : (
+      <p className="text-muted">Opening the deal…</p>
+    );
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">
-          {invite.from} wants to make a deal with you
-        </h1>
-        <p className="text-muted">
-          {invite.title}. {invite.side === "payer" ? `You pay ${invite.from}.` : `${invite.from} pays you.`}
-        </p>
-      </div>
+    <StepPage title={`${invite.from} wants to make a deal with you`} lead={`${invite.title}. ${invite.side === "payer" ? `You pay ${invite.from}.` : `${invite.from} pays you.`}`}>
       <TermsList parts={invite.parts} />
-      {info && !info.me && <AccountForm title="Register to join" onSend={act} />}
+      {info && !info.me && <AccountForm title="First, tell us who you are" onSend={act} />}
       {info?.me && (
-        <div className="space-y-3">
+        <div className="space-y-3 rounded-lg border border-held bg-surface p-4">
           <p>
-            Joining as {info.me.name}. {invite.side === "payer" ? "No money is held yet. That is the next step." : `${invite.from} can then hold the money.`}
+            You are {info.me.name}. {invite.side === "payer" ? "Agreeing doesn’t hold any money yet. That is the next step." : `If you agree, ${invite.from} holds the money next. Then you start.`}
           </p>
-          <Button disabled={busy} onClick={join}>
-            {busy ? "Joining…" : "I agree"}
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button disabled={busy} onClick={() => answer(false)}>
+              {busy ? "One moment…" : "I agree"}
+            </Button>
+            <Button quiet disabled={busy} onClick={() => answer(true)}>
+              No, thanks
+            </Button>
+          </div>
         </div>
       )}
       <ErrorNote>{error}</ErrorNote>
-    </div>
+    </StepPage>
   );
 }

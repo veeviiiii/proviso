@@ -55,7 +55,7 @@ export async function saveKeys(dealId: string, keys: SideKeys) {
   });
 }
 
-function readPhone(input: unknown) {
+export function readPhone(input: unknown) {
   const phone = String(input ?? "").replace(/\D/g, "").replace(/^(0|91)(?=\d{10}$)/, "");
   if (!/^[6-9]\d{9}$/.test(phone)) throw new AppError("Please enter a 10-digit Indian mobile number.");
   return phone;

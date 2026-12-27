@@ -95,25 +95,85 @@ async function toWav(audio: AudioBuffer): Promise<string> {
   return url.slice(url.indexOf(",") + 1);
 }
 
-/** Says something aloud and waits until it is finished, so the mic never hears the app itself. */
-export function speak(text: string, stop: AbortSignal): Promise<void> {
+let speaking: SpeechSynthesisUtterance | null = null; // kept, or some browsers drop it half way
+const silentVoices = new Set<string>();
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Best voice first: a natural Indian English one, then one stored on this device, which needs no internet. */
+async function voicesToTry() {
   const synth = window.speechSynthesis;
-  if (!synth || stop.aborted) return Promise.resolve();
+  for (let i = 0; i < 10 && !synth.getVoices().length; i++) await pause(100); // the list loads late
+  const all = synth.getVoices().filter((v) => !silentVoices.has(v.voiceURI));
+  const lang = (v: SpeechSynthesisVoice) => v.lang.replace("_", "-");
+  const picks = [all.find((v) => lang(v) === "en-IN"), all.find((v) => v.localService && lang(v).startsWith("en")), all.find((v) => lang(v).startsWith("en"))];
+  return [...new Set([...picks.filter((v) => v !== undefined), null])];
+}
+
+function sayWith(voice: SpeechSynthesisVoice | null, text: string, stop: AbortSignal): Promise<"done" | "silent" | "blocked"> {
+  const synth = window.speechSynthesis;
   return new Promise((resolve) => {
-    synth.cancel();
-    const words = new SpeechSynthesisUtterance(text);
-    words.lang = "en-IN";
-    const voices = synth.getVoices();
-    words.voice = voices.find((v) => v.lang.replace("_", "-") === "en-IN") ?? null;
-    const timer = setTimeout(finish, 3000 + text.length * 100); // some browsers never say they have finished
-    function finish() {
-      clearTimeout(timer);
-      stop.removeEventListener("abort", finish);
-      synth.cancel();
-      setTimeout(resolve, 250);
-    }
-    words.onend = words.onerror = finish;
-    stop.addEventListener("abort", finish);
+    const words = (speaking = new SpeechSynthesisUtterance(text));
+    words.voice = voice;
+    words.lang = voice?.lang ?? "en-IN";
+    let started = false;
+    const end = (how: "done" | "silent" | "blocked") => {
+      clearTimeout(notStarted);
+      clearTimeout(tooLong);
+      stop.removeEventListener("abort", skip);
+      words.onstart = words.onend = words.onerror = null;
+      if (synth.speaking || synth.pending) synth.cancel();
+      resolve(how);
+    };
+    const skip = () => end("done");
+    const notStarted = setTimeout(() => end("silent"), 1800);
+    const tooLong = setTimeout(() => end("done"), 5000 + text.length * 110); // some browsers never say they have finished
+    words.onstart = () => {
+      started = true;
+      clearTimeout(notStarted);
+    };
+    words.onend = () => end(started ? "done" : "silent");
+    words.onerror = (e) => end(e.error === "not-allowed" ? "blocked" : started ? "done" : "silent"); // blocked until the page is touched once
+    stop.addEventListener("abort", skip);
+    synth.resume();
     synth.speak(words);
   });
+}
+
+/** Says something aloud and waits until it is finished, so the mic never hears the app itself. False if no voice worked. */
+export async function speak(text: string, stop: AbortSignal): Promise<boolean> {
+  const synth = window.speechSynthesis;
+  if (!text || stop.aborted) return true;
+  if (!synth) return false;
+  if (synth.speaking || synth.pending) {
+    synth.cancel();
+    await pause(80); // speaking straight after a cancel is silently dropped in Chrome and Edge
+  }
+  for (const voice of await voicesToTry()) {
+    if (stop.aborted) return true;
+    const how = await sayWith(voice, text, stop);
+    if (how !== "silent") return how === "done";
+    if (voice) silentVoices.add(voice.voiceURI);
+    await pause(80);
+  }
+  return false;
+}
+
+let tones: AudioContext | null = null;
+/** A short sound: rising when it starts listening, falling when it stops. */
+export function chime(up: boolean) {
+  try {
+    tones ??= new AudioContext();
+    void tones.resume();
+    (up ? [660, 880] : [660, 440]).forEach((hz, i) => {
+      const at = tones!.currentTime + i * 0.09;
+      const osc = tones!.createOscillator();
+      const vol = tones!.createGain();
+      osc.frequency.value = hz;
+      vol.gain.setValueAtTime(0.12, at);
+      vol.gain.exponentialRampToValueAtTime(0.001, at + 0.12);
+      osc.connect(vol).connect(tones!.destination);
+      osc.start(at);
+      osc.stop(at + 0.13);
+    });
+  } catch {}
 }

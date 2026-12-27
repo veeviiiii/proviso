@@ -28,7 +28,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </Link>
           <span className="text-muted">{TAGLINE}</span>
         </header>
-        <main className="mx-auto max-w-3xl px-4 pt-4 pb-32">{children}</main>
+        <main className="mx-auto max-w-3xl px-4 pt-4 pb-40">{children}</main>
         <Voice sample={aiMode() === "sample"} />
       </body>
     </html>
