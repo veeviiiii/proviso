@@ -10,6 +10,7 @@ import { PartCard } from "@/components/PartCard";
 import { SideSwitch } from "@/components/SideSwitch";
 import { Button, ErrorNote } from "@/components/ui";
 import { send, shrinkPhoto } from "@/lib/browser";
+import { workDrafts } from "@/lib/drafts";
 import { formatPaise, isLate } from "@/lib/money";
 import type { DealView, Side } from "@/lib/types";
 
@@ -134,13 +135,14 @@ export default function DealPage() {
             error={error?.where === part.id ? error.text : ""}
             photoUrl={part.submission?.photo ? `/api/deals/${id}/photo/${part.submission.id}` : ""}
             readPhoto={shrinkPhoto}
+            onDraft={(work) => workDrafts.set(part.id, work)}
             onSubmit={(work) => act("submit", { partId: part.id, ...work }, part.id)}
             onDecide={(decision) => act("decide", { partId: part.id, decision }, part.id)}
           />
         ))}
       </section>
 
-      <ChatCard chat={deal.chat} quotes={deal.parts.filter((p) => p.quoteFound).map((p) => p.quote)} />
+      <ChatCard title={deal.spoken ? "What was said" : "The chat"} chat={deal.chat} quotes={deal.parts.filter((p) => p.quoteFound).map((p) => p.quote)} />
     </div>
   );
 }

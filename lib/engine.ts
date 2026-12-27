@@ -40,18 +40,18 @@ function checkDeadline(dueAt: string) {
 /** Checks everything the AI returned and turns rupees into integer paise, once. */
 function toParts(chat: string, read: ReadResult): Part[] {
   if (read.problem) throw new AppError(read.problem, 422);
-  if (!Array.isArray(read.parts) || !read.parts.length) throw new AppError("We couldn't find a clear amount and task in this chat.", 422);
+  if (!Array.isArray(read.parts) || !read.parts.length) throw new AppError("We couldn't find a clear amount and task.", 422);
   if (read.parts.length > LIMITS.maxParts) throw new AppError(`This deal has more than ${LIMITS.maxParts} parts. Please split it up.`, 422);
   const flatChat = squash(chat);
   return read.parts.map((p) => {
     const amountPaise = Math.round(Number(p.amount_rupees) * 100);
     if (!Number.isSafeInteger(amountPaise) || amountPaise < LIMITS.minPartPaise || amountPaise > LIMITS.maxPartPaise)
       throw new AppError("Each part must be between ₹50 and ₹5,00,000.", 422);
-    if (!p.requirement?.trim()) throw new AppError("The chat doesn't say clearly what work is needed.", 422);
+    if (!p.requirement?.trim()) throw new AppError("It isn't clear what work is needed.", 422);
     const latePercent = Number(p.late_percent) || 0;
     if (latePercent < 0 || latePercent > 100) throw new AppError("The late cut must be between 0% and 100%.", 422);
     const dueAt = p.due_at?.trim() ?? "";
-    if (dueAt && (!/T.*\+05:30$/.test(dueAt) || Number.isNaN(Date.parse(dueAt)))) throw new AppError("The deadline in this chat isn't clear.", 422);
+    if (dueAt && (!/T.*\+05:30$/.test(dueAt) || Number.isNaN(Date.parse(dueAt)))) throw new AppError("The deadline isn't clear.", 422);
     checkDeadline(dueAt);
     const quote = String(p.quote ?? "").trim();
     return {
@@ -69,7 +69,7 @@ function toParts(chat: string, read: ReadResult): Part[] {
 }
 
 const other = (side: Side): Side => (side === "payer" ? "worker" : "payer");
-const bothAgreed = (deal: Deal) => deal.sample || !!(deal.people?.payer && deal.people.worker);
+export const bothAgreed = (deal: Deal) => deal.sample || !!(deal.people?.payer && deal.people.worker);
 
 /** One person takes a side, and an invite opens for the other one. */
 function takeSide(deal: Deal, side: Side, person: Person) {
@@ -87,14 +87,14 @@ function guessSide(read: ReadResult, name: string): Side | null {
 }
 
 /** Returns the keys the creator should keep: both for the sample deal, or until they say which side they are on. */
-export async function createDeal(chatInput: unknown, person: Person | null): Promise<{ id: string; keys: SideKeys }> {
+export async function createDeal(chatInput: unknown, person: Person | null, spoken = false): Promise<{ id: string; keys: SideKeys }> {
   const chat = typeof chatInput === "string" ? chatInput.trim() : "";
   if (!chat) throw new AppError("Please paste a chat first.");
   if (chat.length > LIMITS.chatChars) throw new AppError("That chat is too long. Please paste only the part about the deal.");
-  const sample = isSampleChat(chat);
+  const sample = !spoken && isSampleChat(chat);
   if (!sample && !person) throw new AppError("Please sign in to make your own deal. The sample chat works without signing in.", 401);
   const mode = aiMode();
-  const read = await readChat(chat);
+  const read = await readChat(chat, spoken ? person?.name : undefined);
   const parts = toParts(chat, read);
   const deal: Deal = {
     id: randomBytes(8).toString("hex"),
@@ -106,6 +106,7 @@ export async function createDeal(chatInput: unknown, person: Person | null): Pro
     payerKey: secret(),
     workerKey: secret(),
     sample,
+    spoken: spoken || undefined,
     aiMode: mode,
     fundAttempt: 0,
     strayHolds: [],
@@ -158,7 +159,7 @@ export function joinDeal(token: string, person: Person): Promise<{ id: string; k
 }
 
 /** In plain words: what has to happen next, and whether it is this person's turn. */
-function nextStep(deal: Deal, side: Side | null): { next: string; onYou: boolean } {
+export function nextStep(deal: Deal, side: Side | null): { next: string; onYou: boolean } {
   const turn = (who: Side, what: string) =>
     side === who ? { next: `Your turn: ${what}`, onYou: true } : { next: `Waiting for ${deal[who]} to ${what}`, onYou: false };
   const has = (s: Part["status"]) => deal.parts.some((p) => p.status === s);

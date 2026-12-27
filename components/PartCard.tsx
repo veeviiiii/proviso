@@ -26,11 +26,12 @@ type Props = {
   error: string;
   photoUrl: string;
   readPhoto: (file: File) => Promise<string>;
+  onDraft: (work: Work) => void;
   onSubmit: (work: Work) => void;
   onDecide: (decision: "pay" | "hold") => void;
 };
 
-export function PartCard({ number, part, as, payer, worker, simulated, busy, error, photoUrl, readPhoto, onSubmit, onDecide }: Props) {
+export function PartCard({ number, part, as, payer, worker, simulated, busy, error, photoUrl, readPhoto, onDraft, onSubmit, onDecide }: Props) {
   const { verdict, submission } = part;
   const checking = part.status === "CHECKING" || (busy && part.status === "HELD");
   return (
@@ -106,7 +107,7 @@ export function PartCard({ number, part, as, payer, worker, simulated, busy, err
       {submission?.photo && <img src={photoUrl} alt={`Photo sent by ${worker}`} className="max-h-72 rounded-lg" />}
       {error ? <ErrorNote>{error}</ErrorNote> : !checking && part.message && <ErrorNote>{part.message}</ErrorNote>}
 
-      {as === "worker" && part.status === "HELD" && !checking && <SubmitBox onSubmit={onSubmit} readPhoto={readPhoto} />}
+      {as === "worker" && part.status === "HELD" && !checking && <SubmitBox onDraft={onDraft} onSubmit={onSubmit} readPhoto={readPhoto} />}
       {part.holdId && (
         <p className="text-xs text-muted">
           {simulated ? "Simulated hold" : "Stripe test hold"}: {part.holdId}

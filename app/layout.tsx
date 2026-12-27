@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { ModeBar } from "@/components/ModeBar";
+import { Voice } from "@/app/Voice";
 import { aiMode } from "@/lib/ai";
 import { APP_NAME, TAGLINE } from "@/lib/config";
 import { paymentMode } from "@/lib/stripe";
@@ -22,7 +23,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </Link>
           <span className="text-muted">{TAGLINE}</span>
         </header>
-        <main className="mx-auto max-w-3xl px-4 pt-4 pb-16">{children}</main>
+        <main className="mx-auto max-w-3xl px-4 pt-4 pb-32">{children}</main>
+        <Voice sample={aiMode() === "sample"} />
       </body>
     </html>
   );

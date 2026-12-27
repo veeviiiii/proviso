@@ -14,7 +14,7 @@ const LOCK_MINUTES = 5;
 const hashPin = async (pin: string, salt: string) => ((await promisify(scrypt)(pin, salt, 32)) as Buffer).toString("hex");
 const isHttps = async () => (await headers()).get("x-forwarded-proto")?.startsWith("https") ?? false;
 
-const sessionId = async () => (await cookies()).get(COOKIE)?.value ?? "";
+export const sessionId = async () => (await cookies()).get(COOKIE)?.value ?? "";
 const findSession = (db: Db, id: string) => (id && Object.hasOwn(db.sessions, id) ? db.sessions[id] : null);
 const findAccount = (db: Db, id: string): Account | null => db.accounts[findSession(db, id)?.accountId ?? ""] ?? null;
 const keyRing = (db: Db, id: string) => (findAccount(db, id) ?? findSession(db, id))?.keys ?? {};
@@ -81,6 +81,7 @@ async function enter(accountId: string) {
 export async function register(nameInput: unknown, phoneInput: unknown, pinInput: unknown) {
   const name = String(nameInput ?? "").replace(/\s+/g, " ").trim();
   if (!name || name.length > 60) throw new AppError("Please enter your name.");
+  if (!/^[\p{L}\p{M} .'-]+$/u.test(name)) throw new AppError("Please use only letters in your name.");
   const phone = readPhone(phoneInput);
   const salt = randomBytes(16).toString("hex");
   const pinHash = await hashPin(readPin(pinInput), salt);

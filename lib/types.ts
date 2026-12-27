@@ -43,6 +43,7 @@ export type Deal = {
   payerKey: string;
   workerKey: string;
   sample: boolean;
+  spoken?: boolean; // made from a spoken instruction, not a chat
   aiMode: "sample" | "gemini";
   payMode?: "stripe" | "simulated"; // set when the money is held
   fundAttempt: number;

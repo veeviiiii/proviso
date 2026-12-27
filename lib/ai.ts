@@ -1,4 +1,4 @@
-import { LIMITS, isSampleChat } from "./config";
+import { LIMITS, SAMPLE_SPEECH, isSampleChat } from "./config";
 import type { PageEvidence, PhotoEvidence } from "./evidence";
 import { AppError, type Verdict } from "./types";
 
@@ -101,14 +101,16 @@ const str = { type: "string" };
 
 const indiaTime = (d = new Date()) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 19) + "+05:30";
 
-export async function readChat(chat: string): Promise<ReadResult> {
+/** `speaker` is set when the text is a spoken instruction from that person instead of a chat between two people. */
+export async function readChat(chat: string, speaker = ""): Promise<ReadResult> {
   if (aiMode() === "sample") {
+    if (speaker && chat === SAMPLE_SPEECH) return sampleSpokenDeal(speaker);
     if (!isSampleChat(chat))
       throw new AppError("The AI key isn't set up yet, so only the sample chat works right now.", 503);
     return sampleDeal();
   }
-  return ask<ReadResult>(
-    `You turn a WhatsApp chat, often in Hinglish, into a payment deal split into parts.
+  const read = await ask<ReadResult & { speaker_is?: "payer" | "worker" }>(
+    `You turn ${speaker ? "a spoken instruction" : "a WhatsApp chat"}, often in Hinglish, into a payment deal split into parts.
 The time in India now is ${indiaTime()} (${new Date().toLocaleDateString("en-IN", { weekday: "long", timeZone: "Asia/Kolkata" })}).
 ${DATA_RULE}
 Rules:
@@ -119,10 +121,11 @@ Rules:
 - amount_rupees: the agreed amount for that part, in rupees. The latest agreed amount wins.
 - due_at: the deadline as ISO time ending in +05:30, or "" if none was agreed. Put it only on the part it belongs to.
 - late_percent: the agreed percent cut for being late, or 0.
-- If the amount or the work is unclear, or the two people did not agree, do not guess: set problem to one short, plain sentence saying what is missing, and parts to [].
+${speaker ? SPOKEN_RULES : "- If the amount or the work is unclear, or the two people did not agree, do not guess: set problem to one short, plain sentence saying what is missing, and parts to []."}
 - Otherwise problem is "".`,
-    [{ text: asData("chat", chat) }],
+    [...(speaker ? [{ text: `The speaker's name is ${speaker}.` }] : []), { text: asData(speaker ? "spoken_instruction" : "chat", chat) }],
     obj({
+      ...(speaker ? { speaker_is: { type: "string", enum: ["payer", "worker"] } } : {}),
       problem: str,
       title: str,
       payer: str,
@@ -140,6 +143,82 @@ Rules:
       },
     }),
   );
+  // The AI says which side the speaker is on. The name itself comes from their account.
+  if (speaker && (read.speaker_is === "payer" || read.speaker_is === "worker")) read[read.speaker_is] = speaker;
+  return read;
+}
+
+const SPOKEN_RULES = `- One person is telling the app what deal to set up. "I", "me" and "my" are the speaker, so use the speaker's name for them.
+- speaker_is: the side the speaker is on.
+- "Pay X" means the speaker is the payer and X is the worker. "Take" or "collect" money from X means X is the payer and the speaker is the worker.
+- The other person has not agreed yet. That is fine: the app will ask them. Never report that as a problem.
+- Later lines may answer an earlier question. Put everything together.
+- The work must be something a web page or a photo can prove. "When the work is done" alone is too vague. A named product being delivered is clear enough, because a photo can show it.
+- If the amount, the other person or the work is missing or too vague, do not guess: set problem to one short question that asks for it, such as "What should Akshat deliver?", and parts to [].`;
+
+const NO_KEY = () => new AppError("This needs the AI key, which isn't set up yet.", 503);
+
+/** Reads the chat out of screenshots. `me` is the person whose phone it is. */
+export async function readScreenshots(images: PhotoEvidence[], me: string): Promise<string> {
+  if (aiMode() === "sample") throw NO_KEY();
+  const { chat } = await ask<{ chat: string }>(
+    `You copy the messages out of screenshots of a chat, usually WhatsApp.
+${DATA_RULE}
+Rules:
+- One message per line, in order, as "Name: message". Copy the words exactly, in the same language and spelling. Don't translate, fix or shorten.
+- Messages on the right were sent by the phone's owner, whose name is given. Messages on the left are from the person named at the top of the screen, or named above the message in a group.
+- If screenshots overlap, write each message only once. Leave out times, ticks and system notices.
+- If there is no chat in the images, return "".`,
+    [
+      { text: `The phone's owner is ${me}.` },
+      ...images.map((i) => ({ inlineData: { mimeType: i.mimeType, data: i.bytes.toString("base64") } })),
+    ],
+    obj({ chat: str }),
+  );
+  return String(chat ?? "").trim();
+}
+
+export const VOICE_ACTIONS = ["new_deal", "hold_money", "submit_work", "pay_part", "keep_holding", "status", "none"] as const;
+export type Heard = { heard: string; action: (typeof VOICE_ACTIONS)[number]; deal: number; part: number };
+
+const TRANSCRIBE =
+  'Write exactly what was said. It may be English, Hindi or a mix. Write Hindi in English letters, and numbers as digits. If there is no clear speech, use "". Never guess at words you could not hear.';
+
+/** Turns speech into words and picks one action from a fixed list. Code decides whether it is allowed. */
+export async function hearCommand(wav: Buffer, deals: string): Promise<Heard> {
+  if (aiMode() === "sample") throw NO_KEY();
+  const r = await ask<Heard>(
+    `You listen to one person telling a payments app what to do.
+${DATA_RULE}
+heard: ${TRANSCRIBE}
+action: the one thing they want:
+- new_deal: set up a new deal, such as "pay Akshat 6000 when he sends the poster" or "take 6000 from Yash when I deliver the lamp". It mentions an amount and a condition or a person, for something not already in their deals.
+- hold_money: agree to an existing deal and hold its money.
+- submit_work: hand in finished work for a part.
+- pay_part: pay for a part that already exists.
+- keep_holding: don't pay for a part yet.
+- status: a question about what is happening, missing or waiting.
+- none: anything else, or unclear.
+deal: the number of the deal they mean, or 0 if they don't say which. part: the number of the part they mean, or 0 if they don't say.`,
+    [{ text: `Their deals:\n${asData("deals", deals || "(none)")}` }, { inlineData: { mimeType: "audio/wav", data: wav.toString("base64") } }],
+    obj({ heard: str, action: { type: "string", enum: VOICE_ACTIONS }, deal: { type: "integer" }, part: { type: "integer" } }),
+  );
+  return {
+    heard: String(r.heard ?? "").trim(),
+    action: VOICE_ACTIONS.includes(r.action) ? r.action : "none",
+    deal: Number(r.deal) || 0,
+    part: Number(r.part) || 0,
+  };
+}
+
+export async function hearWords(wav: Buffer): Promise<string> {
+  if (aiMode() === "sample") throw NO_KEY();
+  const r = await ask<{ clear_speech: boolean; heard: string }>(
+    `You write down speech.\n${DATA_RULE}\nclear_speech: true only if a person clearly speaks words in the recording.\nheard: ${TRANSCRIBE}`,
+    [{ inlineData: { mimeType: "audio/wav", data: wav.toString("base64") } }],
+    obj({ clear_speech: { type: "boolean" }, heard: str }),
+  );
+  return r.clear_speech !== true ? "" : String(r.heard ?? "").trim();
 }
 
 export async function judge(requirement: string, proof: PageEvidence | PhotoEvidence, note: string): Promise<Verdict> {
@@ -203,6 +282,12 @@ function sampleDeal(): ReadResult {
     worker: "Vee",
     parts: SAMPLE_PARTS.map((p) => ({ ...p, due_at: p.due_at ? tomorrow : "" })),
   };
+}
+
+function sampleSpokenDeal(speaker: string): ReadResult {
+  const [title, requirement] = [SAMPLE_PARTS[1].title, SAMPLE_PARTS[1].requirement];
+  const quote = "when customers can send an order from a form on the website";
+  return { problem: "", title: "Order form for the website", payer: speaker, worker: "Akshat", parts: [{ title, requirement, quote, amount_rupees: 6000, due_at: "", late_percent: 0 }] };
 }
 
 function sampleVerdict(requirement: string, page: PageEvidence | null): Verdict {

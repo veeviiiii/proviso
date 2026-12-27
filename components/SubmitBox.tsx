@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Work } from "@/lib/types";
 import { Button, ErrorNote } from "./ui";
 
-export function SubmitBox({ onSubmit, readPhoto }: { onSubmit: (work: Work) => void; readPhoto: (file: File) => Promise<string> }) {
+export function SubmitBox({ onDraft, onSubmit, readPhoto }: { onDraft: (work: Work) => void; onSubmit: (work: Work) => void; readPhoto: (file: File) => Promise<string> }) {
   const [link, setLink] = useState("");
   const [note, setNote] = useState("");
   const [photo, setPhoto] = useState("");
   const [problem, setProblem] = useState("");
+  // Shared with the voice button, so "submit this" knows what "this" is.
+  useEffect(() => onDraft(photo ? { photo, note } : { link, note }), [link, note, photo]); // eslint-disable-line
   const field = "min-h-11 w-full rounded-lg border border-line bg-bg px-3 py-2";
   return (
     <form

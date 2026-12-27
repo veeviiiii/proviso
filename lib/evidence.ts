@@ -8,6 +8,31 @@ import { demoPages } from "./demo-site";
 import { AppError } from "./types";
 
 export type PageEvidence = { url: string; text: string };
+/** Accepts a base64 WAV recording made by our own voice button. */
+export function readAudio(input: unknown): Buffer {
+  const bytes = Buffer.from(typeof input === "string" ? input : "", "base64");
+  if (bytes.subarray(0, 4).toString() !== "RIFF" || bytes.subarray(8, 12).toString() !== "WAVE")
+    throw new AppError("We couldn't read that recording. Please try again.");
+  if (bytes.length > (LIMITS.audioSeconds + 2) * 32_000) throw new AppError("That recording is too long. Please keep it under a minute.", 413);
+  return bytes;
+}
+
+/**
+ * Is anybody speaking? Measured here, because AI can invent words when given silence or steady noise.
+ * Speech is at least 150 ms that is clearly louder than the quiet moments around it.
+ */
+export function hasSpeech(wav: Buffer): boolean {
+  const frame = 800; // 50 ms at 16 kHz
+  const levels: number[] = [];
+  for (let at = 44; at + frame * 2 <= wav.length; at += frame * 2) {
+    let sum = 0;
+    for (let i = 0; i < frame; i++) sum += (wav.readInt16LE(at + i * 2) / 32768) ** 2;
+    levels.push(Math.sqrt(sum / frame));
+  }
+  const room = [...levels].sort((a, b) => a - b)[Math.floor(levels.length / 8)] ?? 0;
+  return levels.filter((l) => l > Math.max(0.012, room * 2.5)).length >= 3;
+}
+
 export type PhotoEvidence = { mimeType: string; bytes: Buffer };
 
 /** Accepts a base64 image from the browser. The type comes from the bytes, not from what the browser claims. */
