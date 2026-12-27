@@ -80,6 +80,24 @@ export function quickCommand(heard: string): { action: Quick; part: number; amou
 /** Ends the conversation until the wake word is said again. */
 export const isGoodbye = (heard: string) => /^(ok |okay )?(stop listening|go to sleep|sleep|thats all|thank you|thanks|bye|goodbye|never mind|nevermind|close|chup|bas)$/.test(clean(heard));
 
+/** Browsers offer several guesses for the same sound. Take the one that means something here: a known name, a command, or an amount. */
+export function bestGuess(guesses: string[], names: string[]): string {
+  const known = names.map((n) => clean(n).split(" ")[0]);
+  const score = (g: string) => (clean(g).split(" ").some((w) => known.includes(w)) ? 4 : 0) + (quickCommand(g) ? 2 : 0) + (/\d/.test(g) ? 1 : 0);
+  return guesses.reduce((best, g) => (score(g) > score(best) ? g : best), guesses[0] ?? "");
+}
+
+/** How long to wait after the last word before acting on it. Short when the meaning is already clear. */
+export function pauseAfter(heard: string, answering: boolean, sure: boolean): number {
+  if (answering && yesOrNo(heard) !== "unclear") return 350;
+  if (soundsUnfinished(heard)) return 2400;
+  if (isGoodbye(heard)) return 400;
+  const quick = quickCommand(heard);
+  if (quick && quick.action !== "new_deal") return 400;
+  if (!quick && /^(pay|give|take|collect|get)\b/.test(clean(heard))) return 2000; // "pay Akshat 500...": the condition is still to come
+  return sure ? 700 : 1100;
+}
+
 /** True when the sentence sounds unfinished, so it is worth waiting a little longer. */
 export const soundsUnfinished = (heard: string) =>
   /^\d{3,9}$/.test(heard.replace(/[\s,.+-]/g, "")) || // half a phone number

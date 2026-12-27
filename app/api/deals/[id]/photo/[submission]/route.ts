@@ -8,6 +8,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const problem = await answer(async () => {
     await keysFor(id); // only the two people in the deal
     photo = await viewPhoto(id, submission);
+    return null;
   });
   if (!photo) return problem;
   return new Response(new Uint8Array(photo.bytes), {

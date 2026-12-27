@@ -217,7 +217,7 @@ async function realAudio() {
   rmSync(dir, { recursive: true });
   const silence = Buffer.from(audio.yes, "base64").fill(0, 44).toString("base64");
   const env = { GEMINI_API_KEY: process.env.GEMINI_API_KEY, GEMINI_MODEL: process.env.CHECK_MODEL || "gemini-3.1-flash-lite" };
-  const [app, app2] = await Promise.all([startApp(env), startApp(env)]);
+  const [app, app2, app3] = await Promise.all([startApp(env), startApp(env), startApp(env)]);
   const b = browser(app.base);
   const c = browser(app2.base);
   await Promise.all([b.register("Vedant"), c.register("Vedant")]);
@@ -247,21 +247,23 @@ async function realAudio() {
 
   const status = await b.post("/api/voice", { audio: audio.status });
   check("Real voice: a question gets a status answer", status.data?.kind === "say" && /waiting|send the deal/i.test(status.data.say), status);
-  let card = (await b.post("/api/voice", { sample: true })).data.card.id;
-  const had = (await b.get("/api/account")).data.deals.length;
-  const but = await b.post("/api/voice/confirm", { id: card, audio: audio.but });
-  check("Real voice: 'Yes, but make it five thousand' makes nothing, and is read back corrected", but.data?.kind === "card" && /5,000/.test(but.data.say) && (await b.get("/api/account")).data.deals.length === had, but);
+  const d = browser(app3.base); // its own app, so the 10-a-minute limit isn't reached
+  await d.register("Vedant");
+  let card = (await d.post("/api/voice", { sample: true })).data.card.id;
+  const had = (await d.get("/api/account")).data.deals.length;
+  const but = await d.post("/api/voice/confirm", { id: card, audio: audio.but });
+  check("Real voice: 'Yes, but make it five thousand' makes nothing, and is read back corrected", but.data?.kind === "card" && /5,000/.test(but.data.say) && (await d.get("/api/account")).data.deals.length === had, but);
   card = but.data?.card?.id;
   const noise = Buffer.from(audio.yes, "base64");
   for (let i = 44; i + 1 < noise.length; i += 2) noise.writeInt16LE(Math.round((Math.random() - 0.5) * 8000), i);
-  const quiet = await Promise.all([silence, noise.toString("base64")].map((a) => b.post("/api/voice/confirm", { id: card, audio: a })));
+  const quiet = await Promise.all([silence, noise.toString("base64")].map((a) => d.post("/api/voice/confirm", { id: card, audio: a })));
   check("Real voice: silence and steady noise are not a yes", quiet.every((q) => q.data?.kind === "unclear" && q.data.heard === ""), quiet);
-  const no = await b.post("/api/voice/confirm", { id: card, audio: audio.no });
+  const no = await d.post("/api/voice/confirm", { id: card, audio: audio.no });
   check("Real voice: 'No' cancels", /didn't do anything/.test(no.data?.say), no);
-  const card2 = (await c.post("/api/voice", { sample: true })).data.card.id;
-  const yes = await c.post("/api/voice/confirm", { id: card2, audio: audio.yes });
+  const card2 = (await d.post("/api/voice", { sample: true })).data.card.id;
+  const yes = await d.post("/api/voice/confirm", { id: card2, audio: audio.yes });
   check("Real voice: 'Yes' confirms", !!yes.data?.goto || yes.data?.kind === "question", yes);
-  for (const a of [app, app2]) a.stop(), a.clean();
+  for (const a of [app, app2, app3]) a.stop(), a.clean();
 }
 
 /** The sentence that once went wrong, several times over. */

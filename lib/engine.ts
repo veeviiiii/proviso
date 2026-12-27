@@ -91,7 +91,7 @@ function guessSide(read: ReadResult, name: string): Side | null {
   return payer === worker ? null : payer ? "payer" : "worker";
 }
 
-export type NewDeal = { chat: unknown; spoken?: boolean; phone?: string };
+export type NewDeal = { chat: unknown; spoken?: boolean; phone?: string; known?: string[] };
 
 /** Reads the chat or instruction and works out the whole deal, but saves nothing yet. */
 export async function prepareDeal(input: NewDeal, person: Person | null): Promise<Deal> {
@@ -102,7 +102,9 @@ export async function prepareDeal(input: NewDeal, person: Person | null): Promis
   if (!sample && !person) throw new AppError("Please sign in to make your own deal.", 401);
   if (input.phone && input.phone === person?.phone) throw new AppError("That is your own number. Please enter the other person's.");
   const mode = aiMode();
-  const read = await readChat(chat, input.spoken ? person?.name : undefined);
+  const read = await readChat(chat, input.spoken ? person?.name : undefined, input.known);
+  // Said without an amount: ask for it, the way a person would.
+  if (input.spoken && read.parts?.some((p) => !Number(p.amount_rupees))) throw new AppError("How much is it for?", 422);
   const parts = toParts(chat, read);
   const deal: Deal = {
     id: randomBytes(8).toString("hex"),

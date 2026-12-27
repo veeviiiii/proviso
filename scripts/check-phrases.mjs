@@ -1,5 +1,5 @@
 // Spoken words matched in code. Instant, no server.
-import { afterWakeWord, isGoodbye, phoneIn, quickCommand, saysItBack, soundsUnfinished, yesOrNo } from "../lib/phrases.ts";
+import { afterWakeWord, bestGuess, pauseAfter, isGoodbye, phoneIn, quickCommand, saysItBack, soundsUnfinished, yesOrNo } from "../lib/phrases.ts";
 let bad = 0;
 const is = (got, want, what) => got !== want && (bad++, console.log(`FAIL  ${what}: got ${got}, want ${want}`));
 for (const s of ["Yes.", "yes please", "yes I agree", "Haan ji", "yeah do it", "हाँ", "yes that's right"]) is(yesOrNo(s), "yes", s);
@@ -27,6 +27,11 @@ is(saysItBack("I agree", { ...asked, action: "join" }), "yes", "join back"); is(
 for (const s of ["hold on", "yes yes hold on wait", "wait hold", "don't hold the money", "cancel the hold", "I will not agree to hold", "Akshat ko 500 dena jab poster aa jaye", "pay Akshat 500 for the logo"]) is(quickCommand(s)?.action, undefined, s);
 is(quickCommand("submit this for part 2").part, 2, "part number"); is(quickCommand("pay for the second part")?.part ?? 2, 2, "second part");
 is(quickCommand("agree and hold 5,000").amount, 5000, "amount");
+is(bestGuess(["pay Akshay is 500 when", "pay Akshat 500 when"], ["Akshat Rao"]), "pay Akshat 500 when", "known name wins");
+is(bestGuess(["hold the honey", "hold the money"], []), "hold the honey", "no guess is better, keep the first");
+is(bestGuess(["old 500", "hold 500"], []), "hold 500", "a command wins");
+is(pauseAfter("yes", true, false), 350, "yes is quick"); is(pauseAfter("yes but make it", true, false) > 1000, true, "yes but... waits");
+is(pauseAfter("pay Akshat 500", false, true), 2000, "deal without a condition waits"); is(pauseAfter("pay Akshat 500 when he sends the poster", false, true), 700, "finished deal is quick");
 is(isGoodbye("That's all"), true, "that's all"); is(isGoodbye("stop"), false, "stop"); is(soundsUnfinished("pay Akshat 500 when"), true, "unfinished"); is(soundsUnfinished("hold the money"), false, "finished");
 console.log(bad ? `${bad} FAILED` : "PASS  All spoken phrases matched correctly");
 process.exitCode = bad ? 1 : 0;

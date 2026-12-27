@@ -144,8 +144,9 @@ async function offer(card: Card, heard: string, goto?: string): Promise<VoiceRep
 async function offerNewDeal(text: string, phone: string, person: Person | null, heard: string): Promise<VoiceReply> {
   if (!person) return { ...SIGN_IN(), heard };
   let made: Deal;
+  const contacts = await listContacts(await allKeys(), person);
   try {
-    made = await prepareDeal({ chat: text, spoken: true, phone: phone || undefined }, person);
+    made = await prepareDeal({ chat: text, spoken: true, phone: phone || undefined, known: contacts.slice(0, 20).map((c) => c.name) }, person);
   } catch (e) {
     if (e instanceof AppError && e.status === 422) return { kind: "question", say: e.message, heard, draft: text, phone };
     throw e;
@@ -153,9 +154,12 @@ async function offerNewDeal(text: string, phone: string, person: Person | null, 
   // "Pay Akshat ...": if exactly one earlier person has that name, it goes to them.
   if (made.invite && !made.invite.phone) {
     const first = (s: string) => s.toLowerCase().split(" ")[0];
-    const same = (await listContacts(await allKeys(), person)).filter((c) => first(c.name) === first(made[made.invite!.side]));
+    const same = contacts.filter((c) => first(c.name) === first(made[made.invite!.side]));
     if (same.length === 1) made.invite.phone = same[0].phone;
   }
+  // The number decides who it is, not how the name was heard.
+  const them = made.invite && contacts.find((c) => c.phone === made.invite!.phone);
+  if (them) made[made.invite!.side] = them.name;
   const terms = made.parts.map((p) => `${spokenRupees(p.amountPaise)}: ${p.requirement.replace(/\.$/, "")}.${p.latePercent ? ` ${p.latePercent} percent less if late.` : ""}`).join(" ");
   const to = made.invite?.phone ? ` It goes to the number ending ${made.invite.phone.slice(-2)}.` : "";
   const card = `${made.payer} pays ${made.worker} ${terms}${to}`;

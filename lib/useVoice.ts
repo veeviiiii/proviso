@@ -6,13 +6,13 @@ import { send } from "./browser";
 import { LIMITS } from "./config";
 import { camera, dealWith, endOwnAction, ownAction, workDrafts } from "./drafts";
 import { NoLiveSpeech, canHearLive, hearLive } from "./ear";
-import { isGoodbye, quickCommand, soundsUnfinished, yesOrNo } from "./phrases";
+import { bestGuess, isGoodbye, pauseAfter, yesOrNo } from "./phrases";
 import { chime, listen, openMic, speak, type Mic } from "./recorder";
 import type { AccountInfo } from "./useAccount";
 import type { VoiceReply } from "./voice";
 
 /** off: not running. asleep: waiting for "Hey Proviso". The rest are steps of a conversation. */
-export type VoicePhase = "off" | "asleep" | "listening" | "thinking" | "speaking";
+export type VoicePhase = "off" | "asleep" | "opening" | "listening" | "thinking" | "speaking";
 type Said = { text: string } | { audio: string } | { answer: "yes" | "no" } | { sample: true };
 
 const REMEMBER = "proviso_voice";
@@ -34,6 +34,7 @@ export function useVoice() {
   const queue = useRef<string[]>([]); // things to tell the person, such as "Akshat agreed"
   const mic = useRef<Mic | null>(null);
   const live = useRef(true);
+  const names = useRef<string[]>([]); // people this person knows, to hear their names right
 
   const go = useCallback((p: VoicePhase) => {
     phaseRef.current = p;
@@ -65,15 +66,25 @@ export function useVoice() {
             setReply(null);
             setError("");
             go("listening");
+            chime(true);
           }
           setWords(w);
         },
-        endMs: (w) => (answering && yesOrNo(w) !== "unclear" ? 500 : quickCommand(w) || isGoodbye(w) ? 700 : soundsUnfinished(w) ? 2600 : 1500),
+        // Only now is the mic really open, so only now ask for words.
+        onReady: () => {
+          if (waking) return;
+          go("listening");
+          chime(true);
+        },
+        choose: answering ? undefined : (guesses) => bestGuess(guesses, names.current),
+        endMs: (w, sure) => pauseAfter(w, answering, sure),
         startMs: waking ? undefined : 8000,
       });
       if (text !== null) said = { text };
     } else {
       mic.current ??= await openMic();
+      go("listening");
+      chime(true);
       const audio = await listen(mic.current, { maxMs: answering ? 7000 : LIMITS.audioSeconds * 1000, startMs: 8000, stop });
       if (audio) said = { audio };
     }
@@ -139,12 +150,18 @@ export function useVoice() {
           if (me.signal.aborted) break;
           if (!said) continue; // interrupted by news
           awake = true;
-          if ("text" in said && !said.text) said = null;
+          if ("text" in said && !said.text) {
+            // Called, but nothing asked.
+            chime(false);
+            setOpen(false);
+            said = null;
+            awake = false;
+            continue;
+          }
         }
         if (!said) {
-          go("listening");
+          go("opening");
           setWords("");
-          chime(true);
           said = await hear(!!card, false);
           if (me.signal.aborted) break;
         }
@@ -172,8 +189,10 @@ export function useVoice() {
 
         go("thinking");
         ownAction.busy = true;
-        const sending = card?.action === "submit_work" && ("answer" in said ? said.answer === "yes" : "text" in said && yesOrNo(said.text) === "yes");
-        if (sending) void speak("Okay, checking it now.", nextStep());
+        // These take a moment, so answer straight away.
+        const agreed = "answer" in said ? said.answer === "yes" : "text" in said && yesOrNo(said.text) === "yes";
+        const now: Record<string, string> = { submit_work: "Okay, checking it now.", hold_money: "Okay, holding it now.", pay_part: "Okay, paying now." };
+        if (card && agreed && now[card.action]) void speak(now[card.action], nextStep());
         const r = await ask(said, card, question).finally(endOwnAction); // the page on screen reloads its data too
         if (me.signal.aborted) break;
         said = null;
@@ -211,6 +230,7 @@ export function useVoice() {
   function tapMic() {
     setError("");
     if (phaseRef.current === "listening") return step.current.abort();
+    if (phaseRef.current === "opening") return;
     if (phaseRef.current === "speaking") return step.current.abort();
     if (phaseRef.current === "thinking") return;
     localStorage.setItem(REMEMBER, "on");
@@ -280,6 +300,7 @@ export function useVoice() {
       const turn = ++latest;
       const info = await send<AccountInfo>("/api/account").catch(() => null);
       if (!info || turn !== latest || ownAction.busy) return;
+      names.current = [...info.contacts, ...info.incoming.map((d) => ({ name: d.from }))].map((c) => c.name);
       const now = new Map([
         ...info.deals.map((d) => [d.id, d.next] as const),
         ...info.incoming.map((d) => [d.token, "new"] as const),

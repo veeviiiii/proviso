@@ -115,6 +115,7 @@ function sayWith(voice: SpeechSynthesisVoice | null, text: string, stop: AbortSi
     const words = (speaking = new SpeechSynthesisUtterance(text));
     words.voice = voice;
     words.lang = voice?.lang ?? "en-IN";
+    words.rate = 1.12;
     let started = false;
     const end = (how: "done" | "silent" | "blocked") => {
       clearTimeout(notStarted);

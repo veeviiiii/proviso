@@ -25,6 +25,10 @@ function takeTurn() {
   calls.push(now);
 }
 
+/** Loading Google's library takes a moment, so it starts when the app does, not when someone first speaks. */
+const loadGemini = () => import("@google/genai");
+if (process.env.GEMINI_API_KEY?.trim()) void loadGemini();
+
 type Piece = { text: string } | { inlineData: { mimeType: string; data: string } };
 
 // Tried in order. Each model has its own free quota at Google, so a different one often works when the first is full.
@@ -35,7 +39,9 @@ const REST_MS = 10 * 60_000;
 // After the main model fails, everyone uses the backups for a few minutes instead of waiting for it each time.
 const mainModel = ((globalThis as { __provisoMain?: { restUntil: number } }).__provisoMain ??= { restUntil: 0 });
 
-async function ask<T>(system: string, pieces: Piece[], schema: object): Promise<T> {
+/** `quick` is for someone waiting mid-conversation: if one model hasn't answered soon, a second one is asked too, and the first answer wins. */
+async function ask<T>(system: string, pieces: Piece[], schema: object, quick = false): Promise<T> {
+  if (quick) return askQuickly<T>(system, pieces, schema);
   const main = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
   const backups = BACKUP_MODELS.filter((m) => m !== main);
   const resting = Date.now() < mainModel.restUntil;
@@ -52,12 +58,33 @@ async function ask<T>(system: string, pieces: Piece[], schema: object): Promise<
   throw new AppError("The AI didn't answer. Please try again.", 503);
 }
 
+const HURRY_MS = 1_800;
+async function askQuickly<T>(system: string, pieces: Piece[], schema: object): Promise<T> {
+  // The light models answer in under a second. If the main model is one of them, it goes first.
+  const main = process.env.GEMINI_MODEL?.trim() ?? "";
+  const [FAST, SPARE] = [...BACKUP_MODELS].sort((a, b) => Number(b === main) - Number(a === main));
+  await loadGemini();
+  const first = askModel<T>(FAST, 12_000, system, pieces, schema);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<"slow">((r) => (timer = setTimeout(() => r("slow"), HURRY_MS)));
+  const early = await Promise.race([first.then((value) => ({ value }), (error) => ({ error })), slow]);
+  clearTimeout(timer);
+  if (early !== "slow") {
+    if ("value" in early) return early.value;
+    if (!(early.error instanceof ModelDown)) throw early.error;
+  }
+  const second = askModel<T>(SPARE, 12_000, system, pieces, schema);
+  return Promise.any([first, second]).catch((e: AggregateError) => {
+    throw e.errors.at(-1);
+  });
+}
+
 /** The model is busy, slow or unknown, so another one may still work. */
 class ModelDown extends AppError {}
 
 async function askModel<T>(model: string, timeoutMs: number, system: string, pieces: Piece[], schema: object): Promise<T> {
   takeTurn();
-  const { GoogleGenAI } = await import("@google/genai");
+  const { GoogleGenAI } = await loadGemini();
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!.trim() });
   let text: string | undefined;
   try {
@@ -102,7 +129,7 @@ const str = { type: "string" };
 const indiaTime = (d = new Date()) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 19) + "+05:30";
 
 /** `speaker` is set when the text is a spoken instruction from that person instead of a chat between two people. */
-export async function readChat(chat: string, speaker = ""): Promise<ReadResult> {
+export async function readChat(chat: string, speaker = "", known: string[] = []): Promise<ReadResult> {
   if (aiMode() === "sample") {
     if (speaker && chat === SAMPLE_SPEECH) return sampleSpokenDeal(speaker);
     if (!isSampleChat(chat))
@@ -123,7 +150,7 @@ Rules:
 - late_percent: the agreed percent cut for being late, or 0.
 ${speaker ? SPOKEN_RULES : "- If the amount or the work is unclear, or the two people did not agree, do not guess: set problem to one short, plain sentence saying what is missing, and parts to []."}
 - Otherwise problem is "".`,
-    [...(speaker ? [{ text: `The speaker's name is ${speaker}.` }] : []), { text: asData(speaker ? "spoken_instruction" : "chat", chat) }],
+    [...(speaker ? [{ text: `The speaker's name is ${speaker}.${known.length ? ` People they know: ${known.join(", ")}.` : ""}` }] : []), { text: asData(speaker ? "spoken_instruction" : "chat", chat) }],
     obj({
       ...(speaker ? { speaker_is: { type: "string", enum: ["payer", "worker"] } } : {}),
       problem: str,
@@ -142,6 +169,7 @@ ${speaker ? SPOKEN_RULES : "- If the amount or the work is unclear, or the two p
         }),
       },
     }),
+    !!speaker,
   );
   // The AI says which side the speaker is on. The name itself comes from their account.
   if (speaker && (read.speaker_is === "payer" || read.speaker_is === "worker")) read[read.speaker_is] = speaker;
@@ -153,8 +181,9 @@ const SPOKEN_RULES = `- One person is telling the app what deal to set up. "I", 
 - "Pay X" means the speaker is the payer and X is the worker. "Take" or "collect" money from X means X is the payer and the speaker is the worker.
 - The other person has not agreed yet. That is fine: the app will ask them. Never report that as a problem.
 - Later lines may answer an earlier question or correct something. Put everything together. The latest words win.
-- Words may be slightly misheard. Fix obvious slips in the requirement, but never change an amount or a name.
+- Words may be slightly misheard. Fix obvious slips in the requirement, but never change an amount. If a name sounds like one of the people they know, it was misheard: use the known name.
 - The work must be something a web page or a photo can prove. "When the work is done" alone is too vague. A named product being delivered is clear enough, because a photo can show it.
+- A deadline and a late cut are optional. Never ask about them. If none was said, leave them empty.
 - If the amount, the other person or the work is missing or too vague, do not guess: set problem to one short question that asks for it, such as "What should Akshat deliver?", and parts to [].`;
 
 const NO_KEY = () => new AppError("This needs the AI key, which isn't set up yet.", 503);
@@ -211,6 +240,7 @@ action: the one thing they want:
 deal: the number of the deal they mean, or 0 if they don't say which. part: the number of the part they mean, or 0 if they don't say.`,
     [{ text: `Their deals:\n${asData("deals", deals || "(none)")}` }, typeof said === "string" ? { text: `Their words:\n${asData("words", said)}` } : { inlineData: { mimeType: "audio/wav", data: said.toString("base64") } }],
     obj({ heard: str, action: { type: "string", enum: VOICE_ACTIONS }, deal: { type: "integer" }, part: { type: "integer" } }),
+    true,
   );
   return {
     heard: typeof said === "string" ? said : String(r.heard ?? "").trim(),
@@ -226,6 +256,7 @@ export async function hearWords(wav: Buffer): Promise<string> {
     `You write down speech.\n${DATA_RULE}\nclear_speech: true only if a person clearly speaks words in the recording.\nheard: ${TRANSCRIBE}`,
     [{ inlineData: { mimeType: "audio/wav", data: wav.toString("base64") } }],
     obj({ clear_speech: { type: "boolean" }, heard: str }),
+    true,
   );
   return r.clear_speech !== true ? "" : String(r.heard ?? "").trim();
 }
