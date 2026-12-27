@@ -10,7 +10,9 @@ export function SubmitBox({ onDraft, onSubmit, readPhoto }: { onDraft: (work: Wo
   const [photo, setPhoto] = useState("");
   const [problem, setProblem] = useState("");
   // Shared with the voice button, so "submit this" knows what "this" is.
-  useEffect(() => onDraft(photo ? { photo, note } : { link, note }), [link, note, photo]); // eslint-disable-line
+  useEffect(() => {
+    onDraft(photo ? { photo, note } : { link, note });
+  }, [link, note, photo]); // eslint-disable-line
   const field = "min-h-11 w-full rounded-lg border border-line bg-bg px-3 py-2";
   return (
     <form
