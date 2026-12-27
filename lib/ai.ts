@@ -28,8 +28,8 @@ function takeTurn() {
 type Piece = { text: string } | { inlineData: { mimeType: string; data: string } };
 
 const BACKUP_MODEL = "gemini-3.5-flash-lite";
-const MAIN_TIMEOUT_MS = 20_000;
-const REST_MS = 3 * 60_000;
+const MAIN_TIMEOUT_MS = 8_000;
+const REST_MS = 10 * 60_000;
 // After the main model fails, everyone uses the backup for a few minutes instead of waiting for it each time.
 const mainModel = ((globalThis as { __provisoMain?: { restUntil: number } }).__provisoMain ??= { restUntil: 0 });
 
