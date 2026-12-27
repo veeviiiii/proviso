@@ -74,7 +74,7 @@ export function PhotoPicker({ photo, onPhoto }: { photo: string; onPhoto: (photo
     }
     setBusy(false);
   }
-  const pick = "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-line px-4 py-2 font-medium focus-within:outline-2 focus-within:outline-held";
+  const pick = "btn btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-held";
 
   return (
     <div className="space-y-3">

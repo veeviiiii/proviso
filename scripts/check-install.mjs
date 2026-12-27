@@ -13,7 +13,7 @@ async function install() {
   const base = app.base.replace("127.0.0.1", "localhost");
   const res = await fetch(base + "/manifest.webmanifest");
   const m = await res.json();
-  check("Manifest is served with the right fields", res.ok && m.name === "Proviso" && m.short_name === "Proviso" && m.start_url === "/" && m.display === "standalone" && m.theme_color === "#150B2E" && m.background_color === "#150B2E", m);
+  check("Manifest is served with the right fields", res.ok && m.name === "Proviso" && m.short_name === "Proviso" && m.start_url === "/" && m.display === "standalone" && m.theme_color === "#0C0C0E" && m.background_color === "#0C0C0E", m);
   for (const icon of m.icons) {
     const png = Buffer.from(await (await fetch(base + icon.src)).arrayBuffer());
     const { width, height, format } = await sharp(png).metadata();
@@ -24,7 +24,7 @@ async function install() {
     "apple-touch-icon": /rel="apple-touch-icon"/,
     "apple-mobile-web-app-capable": /name="apple-mobile-web-app-capable" content="yes"/,
     "viewport-fit=cover": /viewport-fit=cover/,
-    "theme-color": /name="theme-color" content="#150B2E"/,
+    "theme-color": /name="theme-color" content="#0C0C0E"/,
   })) check(`Page has ${name}`, re.test(html));
 
   const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=0", "--no-first-run", `--user-data-dir=${mkdtempSync(path.join(tmpdir(), "proviso-chrome-"))}`, "about:blank"]);

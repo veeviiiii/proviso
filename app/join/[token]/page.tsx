@@ -52,7 +52,7 @@ export default function JoinPage() {
       <TermsList parts={invite.parts} />
       {info && !info.me && <AccountForm title="First, tell us who you are" onSend={act} />}
       {info?.me && (
-        <div className="space-y-3 rounded-lg border border-held bg-surface p-4">
+        <div className="space-y-3 rounded-2xl border border-held bg-surface p-5">
           <p>
             You are {info.me.name}. {invite.side === "payer" ? "Agreeing doesn’t hold any money yet. That is the next step." : `If you agree, ${invite.from} holds the money next. Then you start.`}
           </p>

@@ -10,11 +10,11 @@ export function AccountForm({ title, onSend }: { title: string; onSend: (body: o
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const field = "min-h-11 w-full rounded-lg border border-line bg-bg px-3 py-2";
+  const field = "min-h-11 w-full rounded-xl border border-line bg-bg px-3 py-2";
 
   return (
     <form
-      className="space-y-3 rounded-lg border border-line bg-surface p-4"
+      className="space-y-3 rounded-2xl border border-line bg-surface p-5"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);

@@ -1,0 +1,50 @@
+/* One easing for everything. Movement answers a tap, or shows what changed. */
+:root { --ease: cubic-bezier(0.22, 1, 0.36, 1); }
+
+.btn { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.875rem; padding: 0.5rem 1.15rem; border-radius: 12px; font-weight: 560; text-align: center; transition: transform 0.35s var(--ease), background-color 0.2s, box-shadow 0.3s var(--ease); }
+.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--fill, var(--raised)); transform: translateY(101%); border-radius: 50% 50% 0 0 / 40% 40% 0 0; transition: transform 0.45s var(--ease), border-radius 0.45s var(--ease); }
+.btn > svg { transition: transform 0.35s var(--ease); }
+.btn-key { background: var(--primary); color: var(--on-primary); --fill: var(--primary-deep); }
+.btn-strong { background: var(--strong); color: var(--on-strong); --fill: var(--primary); }
+.btn-quiet { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+@media (hover: hover) {
+  .btn:not(:disabled):hover::before { transform: none; border-radius: 0; }
+  .btn-strong:not(:disabled):hover { color: var(--on-primary); }
+  .btn:not(:disabled):hover > svg { transform: translateX(3px); }
+}
+.btn:not(:disabled):active { transform: scale(0.95); transition-duration: 0.08s; }
+.btn:disabled { opacity: 0.55; }
+.press { transition: transform 0.35s var(--ease); }
+.press:active { transform: scale(0.97); transition-duration: 0.08s; }
+
+/* pages and blocks arriving */
+@keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
+.arrive { animation: arrive 0.5s var(--ease) backwards; }
+.arrive > * > * { animation: arrive 0.55s var(--ease) backwards; }
+.arrive > * > :nth-child(2) { animation-delay: 0.05s; } .arrive > * > :nth-child(3) { animation-delay: 0.1s; } .arrive > * > :nth-child(4) { animation-delay: 0.15s; } .arrive > * > :nth-child(n + 5) { animation-delay: 0.2s; }
+.rise { opacity: 0; transform: translateY(36px); transition: opacity 0.7s var(--ease), transform 0.9s var(--ease); transition-delay: calc(var(--i, 0) * 70ms); }
+.rise.in { opacity: 1; transform: none; }
+
+/* the light and dark switch opens from where you tapped */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.sun { transition: transform 0.6s var(--ease); } [data-theme="dark"] .sun { transform: rotate(180deg); }
+
+/* our own pointer: a dot that never lags, and a coin edge that follows it */
+.cur, .cur-ring, .cur-burst { position: fixed; left: 0; top: 0; z-index: 200; pointer-events: none; }
+.cur { width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--bg); }
+.cur-ring { width: 38px; height: 38px; margin: -19px; }
+.cur-ring svg { width: 100%; height: 100%; overflow: visible; color: var(--text); transition: transform 0.35s var(--ease), color 0.2s, opacity 0.2s; animation: turn 14s linear infinite; }
+.cur-ring circle { fill: none; stroke: currentColor; stroke-width: 3; stroke-dasharray: 2.1 1.9; opacity: 0.55; transition: opacity 0.2s, stroke-width 0.25s, r 0.35s var(--ease); }
+.cur-ring.on circle { r: 21; opacity: 1; stroke: var(--held); stroke-width: 4.5; }
+.cur-ring.down circle { r: 11; stroke-width: 6; }
+.cur-ring.text circle, .cur-ring.out, .cur.out { opacity: 0; }
+.cur.text { width: 3px; height: 22px; margin: -11px -1.5px; border-radius: 2px; }
+.has-cur, .has-cur * { cursor: none !important; }
+@keyframes turn { to { rotate: 360deg; } }
+.cur-burst i { position: absolute; width: 3px; height: 9px; margin: -4.5px -1.5px; border-radius: 2px; background: var(--held); animation: burst 0.5s var(--ease) forwards; }
+@keyframes burst { from { transform: rotate(var(--a)) translateY(-10px) scaleY(1.3); } to { transform: rotate(var(--a)) translateY(-34px) scaleY(0.1); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+  html { scroll-behavior: auto; }
+}

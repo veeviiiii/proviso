@@ -42,7 +42,7 @@ export default function InvitePage() {
   return (
     <StepPage title="Check the deal, then send it" lead={`Step 3 of 3. ${deal.payer} pays ${deal.worker}. Is this what you agreed?`} back="/new/deal" backText="No, start again">
       <Parts />
-      <section className="rounded-lg border border-held bg-surface p-4">
+      <section className="rounded-2xl border border-held bg-surface p-5">
         <PhoneForm label={`${them}’s mobile number`} button={`Yes, send it to ${them}`} start={phone} onPhone={sendTo} />
         {error && <p role="alert" className="mt-3 text-error">{error}</p>}
       </section>

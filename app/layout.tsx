@@ -1,12 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
 import { connection } from "next/server";
 import { ModeBar } from "@/components/ModeBar";
+import { Cursor } from "@/app/Cursor";
+import { Shell } from "@/app/Shell";
 import { Voice } from "@/app/Voice";
+import { accountInfo } from "@/lib/account";
 import { aiMode } from "@/lib/ai";
 import { APP_COLOUR, APP_NAME, TAGLINE } from "@/lib/config";
 import { paymentMode } from "@/lib/stripe";
+import { AccountProvider } from "@/lib/useAccount";
 import "./globals.css";
+
+// Sets the colours before anything is drawn: what was chosen last, or what the device uses.
+const THEME = `try{var t=localStorage.getItem("proviso-theme")}catch(e){}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")`;
 
 export const metadata: Metadata = { 
   title: `${APP_NAME}: ${TAGLINE}`,
@@ -19,17 +25,17 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   await connection(); // keys are read when the app runs, not when it is built
   return (
-    <html lang="en">
-      <body className="min-h-dvh font-sans text-base antialiased">
-        <ModeBar payments={paymentMode()} ai={aiMode()} />
-        <header className="mx-auto flex max-w-3xl flex-wrap items-baseline gap-x-3 px-4 pt-4">
-          <Link href="/" className="inline-flex min-h-11 items-center text-xl font-semibold">
-            {APP_NAME}
-          </Link>
-          <span className="text-muted">{TAGLINE}</span>
-        </header>
-        <main className="mx-auto max-w-3xl px-4 pt-4 pb-40">{children}</main>
-        <Voice sample={aiMode() === "sample"} />
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME }} />
+      </head>
+      <body className="min-h-dvh font-sans text-[17px] leading-normal antialiased">
+        <div className="engraving" aria-hidden />
+        <AccountProvider start={await accountInfo()}>
+          <Shell notice={<ModeBar payments={paymentMode()} ai={aiMode()} />}>{children}</Shell>
+          <Voice sample={aiMode() === "sample"} />
+        </AccountProvider>
+        <Cursor />
       </body>
     </html>
   );

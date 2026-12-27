@@ -19,12 +19,12 @@ export function InviteCard({ url, name }: { url: string; name: string }) {
   }
 
   return (
-    <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
+    <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
       <h2 className="text-lg font-semibold">Let {name} scan this</h2>
       <img src={svg} alt={`Code for ${name} to scan`} className="w-52 rounded-lg bg-white p-2" />
       <p className="text-muted">Or send them the link. It works for one person, once.</p>
       <div className="flex flex-wrap gap-2">
-        <input ref={input} readOnly value={url} aria-label="Invite link" className="min-h-11 min-w-0 flex-1 basis-48 rounded-lg border border-line bg-bg px-3" />
+        <input ref={input} readOnly value={url} aria-label="Invite link" className="min-h-11 min-w-0 flex-1 basis-48 rounded-xl border border-line bg-bg px-3" />
         <Button quiet onClick={copy}>
           {copied ? "Copied" : "Copy link"}
         </Button>

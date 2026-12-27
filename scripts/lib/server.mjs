@@ -9,12 +9,13 @@ export const DIST = ".next-check";
 const running = new Set();
 const logs = [];
 
+// Picked here, not by Windows, because fetch refuses some low ports, such as 6667.
 const freePort = () =>
   new Promise((resolve) => {
-    const s = createServer().listen(0, () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
+    const port = 20_000 + Math.floor(Math.random() * 20_000);
+    const s = createServer();
+    s.once("error", () => resolve(freePort())); // taken, try another
+    s.listen(port, () => s.close(() => resolve(port)));
   });
 
 export async function startApp(env = {}, dir = mkdtempSync(path.join(tmpdir(), "proviso-check-"))) {

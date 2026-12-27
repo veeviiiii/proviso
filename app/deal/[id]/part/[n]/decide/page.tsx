@@ -16,7 +16,7 @@ export default function DecidePage() {
   const amount = part.submission ? payablePaise(part, part.submission.at) : part.amountPaise;
   return (
     <StepPage title={`Is part ${number} done?`} lead="Look at what was sent, then decide." back={page}>
-      <section className="space-y-2 rounded-lg border border-line bg-surface p-4">
+      <section className="space-y-2 rounded-2xl border border-line bg-surface p-5">
         <h2 className="font-semibold">What was agreed</h2>
         <PartTerms part={part} />
       </section>

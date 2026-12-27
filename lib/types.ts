@@ -24,6 +24,8 @@ export type Part = {
   latePercent: number;
   status: PartStatus;
   holdId?: string;
+  heldAt?: string; // when the money was held
+  closedAt?: string; // when it was paid or went back
   holdAttempt?: number;
   submission?: Submission;
   verdict?: Verdict;
@@ -79,7 +81,26 @@ export type DealView = Omit<Deal, "payerKey" | "workerKey" | "fundAttempt" | "st
   invite?: { url: string; side: Side; phone?: string; registered?: boolean };
   contact?: { name: string; phone: string }; // the other person
 };
-export type DealSummary = { id: string; title: string; payer: string; worker: string; totalPaise: number; next: string; onYou: boolean };
+/** One part as lists and totals need it. */
+export type PartSummary = Pick<Part, "title" | "status" | "amountPaise" | "paidPaise" | "late" | "dueAt" | "heldAt" | "closedAt">;
+export type DealSummary = {
+  id: string;
+  title: string;
+  payer: string;
+  worker: string;
+  totalPaise: number;
+  createdAt: string;
+  sample: boolean;
+  simulated: boolean; // the money was only pretend-held
+  you: Side | null; // null when you play both sides, or haven't chosen yet
+  phone: string; // the other person's number, once both are in
+  stage: "starting" | "held" | "finished" | "declined";
+  parts: PartSummary[];
+  next: string;
+  onYou: boolean;
+  href: string;
+  button: string;
+};
 export type Incoming = { token: string; title: string; from: string; side: Side; totalPaise: number };
 export type Contact = { name: string; phone: string };
 

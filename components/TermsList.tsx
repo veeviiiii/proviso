@@ -6,7 +6,7 @@ export function TermsList({ parts }: { parts: Part[] }) {
   return (
     <ol className="space-y-3">
       {parts.map((p, i) => (
-        <li key={p.id} className="space-y-2 rounded-lg border border-line bg-surface p-4">
+        <li key={p.id} className="space-y-2 rounded-2xl border border-line bg-surface p-5">
           <p className="flex flex-wrap justify-between gap-2 font-semibold">
             <span>
               {i + 1}. {p.title}

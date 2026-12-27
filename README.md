@@ -34,6 +34,8 @@ Turn voice on once with the mic button. After that, say "Hey Proviso", then what
 
 - `lib/` has all the rules. Only `lib/engine.ts` changes a deal, only `lib/stripe.ts` calls Stripe, only `lib/ai.ts` calls Gemini.
 - `components/` only shows things. Colours are all in `app/globals.css`.
+- `components/scene/` is the 3D coin and ticket on the front page (three.js). If a device has no 3D, the page still shows every step in words.
+- `lib/ledger.ts` works out History, People and the weekly graph from the deals. Sample deals never count.
 - `scripts/make-icons.mjs` rebuilds the icons from `app/icon.svg`.
 
 ## Checks

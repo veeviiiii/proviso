@@ -55,21 +55,21 @@ export default function WhatPage() {
   const who = info?.contacts.find((c) => c.phone === phone)?.name ?? phone;
   return (
     <StepPage title="What is the deal?" lead={`Step 2 of 3${who ? `. With ${who}` : ""}. Use any one of these.`} back="/new">
-      <section className="space-y-1 rounded-lg border border-line bg-surface p-4">
+      <section className="space-y-1 rounded-2xl border border-line bg-surface p-5">
         <h2 className="font-semibold">Say it</h2>
         <p className="text-muted">Tap the mic, then say “Pay Akshat 500 when he sends the poster” or “Take 500 from Yash when I deliver the lamp”.</p>
       </section>
-      <section className="space-y-2 rounded-lg border border-line bg-surface p-4">
+      <section className="space-y-2 rounded-2xl border border-line bg-surface p-5">
         <h2 className="font-semibold">Upload screenshots of the chat</h2>
-        <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-line px-4 py-2 font-medium focus-within:outline-2 focus-within:outline-held">
+        <label className="btn btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-held">
           {busy === "shots" ? "Reading the screenshots…" : `Choose screenshots (up to ${LIMITS.screenshots})`}
           <input type="file" accept="image/*" multiple disabled={!!busy} onChange={readShots} className="sr-only" />
         </label>
       </section>
-      <form onSubmit={make} className="space-y-3 rounded-lg border border-line bg-surface p-4">
+      <form onSubmit={make} className="space-y-3 rounded-2xl border border-line bg-surface p-5">
         <label className="block">
           <span className="mb-1 block font-semibold">Paste or type it</span>
-          <textarea value={chat} onChange={(e) => setChat(e.target.value)} rows={chat ? 9 : 4} placeholder="Paste the chat where you agreed" className="w-full rounded-lg border border-line bg-bg p-3 leading-relaxed" />
+          <textarea value={chat} onChange={(e) => setChat(e.target.value)} rows={chat ? 9 : 4} placeholder="Paste the chat where you agreed" className="w-full rounded-xl border border-line bg-bg p-3 leading-relaxed" />
         </label>
         <Button type="submit" disabled={!!busy || !chat.trim()} className="w-full sm:w-auto">
           {busy === "deal" ? "Working out the parts…" : "Next: check it"}

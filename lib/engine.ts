@@ -3,7 +3,7 @@ import { aiMode, judge, readChat, type ReadResult } from "./ai";
 import { LIMITS, isSampleChat } from "./config";
 import { openLink, readImage } from "./evidence";
 import { isLate, payablePaise } from "./money";
-import { nextStep, type Step } from "./steps";
+import { nextStep } from "./steps";
 import { deletePhoto, readDb, readPhoto, savePhoto, withLock } from "./store";
 import * as stripe from "./stripe";
 import { AppError, type Db, type Contact, type Deal, type DealSummary, type Incoming, type DealView, type Part, type Person, type Side, type SideKeys, type Verdict } from "./types";
@@ -71,7 +71,6 @@ function toParts(chat: string, read: ReadResult): Part[] {
 
 const other = (side: Side): Side => (side === "payer" ? "worker" : "payer");
 const totalOf = (deal: Deal) => deal.parts.reduce((n, p) => n + p.amountPaise, 0);
-const pick = ({ next, onYou }: Step) => ({ next: onYou ? `Your turn: ${next}` : next, onYou });
 const sideChosen = (deal: Deal) => deal.sample || !!(deal.people?.payer || deal.people?.worker);
 export const bothAgreed = (deal: Deal) => deal.sample || !!(deal.people?.payer && deal.people.worker);
 
@@ -230,7 +229,40 @@ export async function listDeals(mine: Record<string, SideKeys>): Promise<DealSum
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((d) => {
       const sides = Object.keys(mine[d.id]) as Side[];
-      return { id: d.id, title: d.title, payer: d.payer, worker: d.worker, totalPaise: totalOf(d), ...pick(stepOf(d, sides.length === 1 ? sides[0] : null)) };
+      const you = sides.length === 1 ? sides[0] : null;
+      const { next, onYou, href, button } = stepOf(d, you);
+      const open = d.parts.some((p) => p.status !== "PAID" && p.status !== "RELEASED");
+      return {
+        id: d.id,
+        title: d.title,
+        payer: d.payer,
+        worker: d.worker,
+        totalPaise: totalOf(d),
+        createdAt: d.createdAt,
+        sample: d.sample,
+        simulated: d.payMode === "simulated",
+        you,
+        phone: (you && d.people?.[other(you)]?.phone) || "",
+        stage: d.declinedBy ? "declined" : !open ? "finished" : d.parts.some((p) => p.status !== "DRAFT") ? "held" : "starting",
+        // Deals made before these times were kept use the nearest time we know.
+        parts: d.parts.map((p) => {
+          const closed = p.status === "PAID" || p.status === "RELEASED";
+          return {
+            title: p.title,
+            status: p.status,
+            amountPaise: p.amountPaise,
+            paidPaise: p.paidPaise,
+            late: p.late,
+            dueAt: p.dueAt,
+            heldAt: p.status === "DRAFT" ? undefined : (p.heldAt ?? d.createdAt),
+            closedAt: closed ? (p.closedAt ?? p.submission?.at ?? d.createdAt) : undefined,
+          };
+        }),
+        next,
+        onYou,
+        href: button ? href : `/deal/${d.id}`,
+        button,
+      };
     });
 }
 
@@ -288,6 +320,7 @@ export function fundDeal(id: string, key: string) {
     deal.parts.forEach((p, i) => {
       p.holdId = (results[i] as PromiseFulfilledResult<string>).value;
       p.status = "HELD";
+      p.heldAt = new Date().toISOString();
     });
   });
 }
@@ -380,20 +413,24 @@ async function pay(part: Part, ifItFails: "HELD" | "ASK") {
   const at = part.submission!.at;
   const amount = payablePaise(part, at);
   part.late = isLate(part.dueAt, at);
+  const close = (status: "PAID" | "RELEASED") => {
+    part.status = status;
+    part.closedAt = new Date().toISOString();
+  };
   try {
     if (amount <= 0) {
       await stripe.cancel(part.holdId!);
-      part.status = "RELEASED";
+      close("RELEASED");
       part.message = "The late cut left nothing to pay, so the money went back.";
       return;
     }
     const taken = await stripe.capture(part.holdId!, amount);
     if (taken === "gone") {
-      part.status = "RELEASED";
+      close("RELEASED");
       part.message = "The hold on the card had already ended, so nothing was paid.";
       return;
     }
-    part.status = "PAID";
+    close("PAID");
     part.paidPaise = taken;
     part.message = undefined;
   } catch (e) {

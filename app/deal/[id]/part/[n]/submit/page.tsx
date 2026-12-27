@@ -21,7 +21,7 @@ export default function SubmitPage() {
   }
   return (
     <StepPage title={`Send your work for part ${number}`} lead={`${formatPaise(part.amountPaise)} is held for you. The AI checks the work and you’re paid if it’s done.`} back={page}>
-      <section className="space-y-2 rounded-lg border border-line bg-surface p-4">
+      <section className="space-y-2 rounded-2xl border border-line bg-surface p-5">
         <h2 className="font-semibold">What you agreed to do</h2>
         <PartTerms part={part} />
         {part.verdict?.missing && <p className="font-medium text-error">Still missing: {part.verdict.missing}</p>}

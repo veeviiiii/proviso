@@ -30,7 +30,7 @@ export default function PartPage() {
       {mayWork && <LinkButton href={`${page}/submit`}>{part.submission || error ? "Send it again" : "Send the work"}</LinkButton>}
       {mayDecide && <LinkButton href={`${page}/decide`}>Look and decide</LinkButton>}
       {!mayWork && !mayDecide && !sending && part.status !== "CHECKING" && <NextCard step={step} hint={hint} />}
-      <section className="space-y-2 rounded-lg border border-line bg-surface p-4">
+      <section className="space-y-2 rounded-2xl border border-line bg-surface p-5">
         <h2 className="font-semibold">What was agreed</h2>
         <PartTerms part={part} />
       </section>

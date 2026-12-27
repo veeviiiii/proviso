@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { formatPaise } from "@/lib/money";
 import type { Part, PartStatus } from "@/lib/types";
+import { Ticket } from "./Ticket";
+import { Amount } from "./ui";
 
 const STATUS: Record<PartStatus, { text: string; colour: string }> = {
   DRAFT: { text: "Draft", colour: "bg-draft text-text" },
@@ -17,48 +18,42 @@ export const when = (iso: string) =>
 /** What was agreed for one part: the work, the money, and the words it came from. */
 export function PartTerms({ part }: { part: Part }) {
   return (
-    <div className="space-y-2">
-      <p>{part.requirement}</p>
+    <span className="block space-y-2">
+      <span className="block">{part.requirement}</span>
       {part.quoteFound ? (
-        <p className="border-l-2 border-held pl-3 text-muted">From the chat: “{part.quote}”</p>
+        <span className="block border-l-2 border-held pl-3 text-muted">From the chat: “{part.quote}”</span>
       ) : (
-        <p className="border-l-2 border-error pl-3 text-error">Not found in the chat, please check</p>
+        <span className="block border-l-2 border-error pl-3 text-error">Not found in the chat, please check</span>
       )}
       {part.dueAt && (
-        <p className="text-muted">
+        <span className="block text-muted">
           Due {when(part.dueAt)}
           {part.latePercent > 0 && `. ${part.latePercent}% less if late`}
-        </p>
+        </span>
       )}
-    </div>
+    </span>
   );
 }
 
-export function PartHead({ number, part }: { number: number; part: Part }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">
-        {number}. {part.title}
-      </h3>
-      <span className="flex items-center gap-3">
-        <b className="text-lg">{formatPaise(part.amountPaise)}</b>
-        <span className={`rounded-md px-2 py-1 text-sm font-medium ${STATUS[part.status].colour}`}>{STATUS[part.status].text}</span>
-      </span>
-    </div>
-  );
-}
-
-/** One part in a list. Links to its own page when there is one. */
+/** One part, as a ticket with its money on the stub. Opens its own page when there is one. */
 export function PartCard({ number, part, href }: { number: number; part: Part; href?: string }) {
   return (
-    <article className="space-y-3 rounded-lg border border-line bg-surface p-4">
-      <PartHead number={number} part={part} />
+    <Ticket
+      code={part.id}
+      href={href}
+      done={part.status === "PAID"}
+      stub={
+        <>
+          <Amount text={formatPaise(part.amountPaise)} className="block text-xl" />
+          <span className={`mt-1 inline-block rounded-md px-2 py-0.5 text-sm font-medium ${STATUS[part.status].colour}`}>{STATUS[part.status].text}</span>
+        </>
+      }
+    >
+      <span className="mb-2 block text-lg leading-snug font-semibold">
+        {number}. {part.title}
+      </span>
       <PartTerms part={part} />
-      {href && (
-        <Link href={href} className="inline-flex min-h-11 items-center font-medium text-held">
-          Open this part →
-        </Link>
-      )}
-    </article>
+      {href && <span className="mt-3 block font-medium text-held">Open this part →</span>}
+    </Ticket>
   );
 }

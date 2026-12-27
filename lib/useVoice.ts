@@ -8,7 +8,7 @@ import { camera, dealWith, endOwnAction, ownAction, workDrafts } from "./drafts"
 import { NoLiveSpeech, canHearLive, hearLive } from "./ear";
 import { bestGuess, isGoodbye, pauseAfter, yesOrNo } from "./phrases";
 import { chime, listen, openMic, speak, type Mic } from "./recorder";
-import type { AccountInfo } from "./useAccount";
+import type { AccountInfo } from "./account";
 import type { VoiceReply } from "./voice";
 
 /** off: not running. asleep: waiting for "Hey Proviso". The rest are steps of a conversation. */
@@ -308,7 +308,7 @@ export function useVoice() {
       if (known && !mine) {
         for (const d of info.incoming) if (!known.has(d.token)) queue.current.push(`${d.from} sent you a deal: ${d.title}. Say I agree, or decline.`);
         for (const d of info.deals)
-          if (known.has(d.id) && known.get(d.id) !== d.next && (d.onYou || /finished|said no/.test(d.next))) queue.current.push(`${d.title}. ${d.next}.`);
+          if (known.has(d.id) && known.get(d.id) !== d.next && (d.onYou || /finished|said no/.test(d.next))) queue.current.push(`${d.title}. ${d.onYou ? "Your turn: " : ""}${d.next}.`);
         if (queue.current.length && phaseRef.current === "asleep") step.current.abort();
       }
       known = now;

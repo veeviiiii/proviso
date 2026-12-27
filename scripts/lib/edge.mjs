@@ -7,8 +7,11 @@ import path from "node:path";
 export const browserPath = [process.env.CHROME_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find((p) => p && existsSync(p));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The browser is given a port here, because the ones it picks by itself can be on the list fetch refuses, such as 6667.
+let next = 40_000 + ((process.pid * 7) % 9_000);
+
 export async function openTab({ url, width = 360, height = 740, flags = [], before = "" }) {
-  const child = spawn(browserPath, ["--headless=new", "--remote-debugging-port=0", "--no-first-run", "--mute-audio", ...flags, `--user-data-dir=${mkdtempSync(path.join(tmpdir(), "proviso-tab-"))}`, "about:blank"]);
+  const child = spawn(browserPath, ["--headless=new", `--remote-debugging-port=${next++}`, "--no-first-run", "--mute-audio", ...flags, `--user-data-dir=${mkdtempSync(path.join(tmpdir(), "proviso-tab-"))}`, "about:blank"]);
   const port = await new Promise((resolve, reject) => {
     child.stderr.on("data", (d) => /127\.0\.0\.1:(\d+)/.exec(d) && resolve(/127\.0\.0\.1:(\d+)/.exec(d)[1]));
     setTimeout(() => reject(new Error("The browser did not start")), 20_000);

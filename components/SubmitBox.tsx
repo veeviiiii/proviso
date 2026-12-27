@@ -17,7 +17,7 @@ export function SubmitBox({ partId, samples, onSubmit }: { partId: string; sampl
   useEffect(() => {
     workDrafts.set(partId, photo ? { photo, note } : { link, note });
   }, [partId, link, note, photo]);
-  const field = "min-h-11 w-full rounded-lg border border-line bg-surface px-3 py-2";
+  const field = "min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2";
   return (
     <form
       className="space-y-5"

@@ -1,0 +1,56 @@
+.land { overflow-x: clip; }
+.wrap { width: min(1240px, calc(100vw - 40px)); margin-inline: auto; }
+/* The 3D scene sits over the page background and under the words. */
+.scene { position: fixed; inset: 0 0 auto; height: 100lvh; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s var(--ease); } .scene[data-ready] { opacity: 1; }
+.coin { position: fixed; left: 0; top: 0; z-index: 0; border-radius: 50%; touch-action: pan-y; } .coin:focus-visible { outline-offset: 10px; }
+.hero, .land section { position: relative; z-index: 1; pointer-events: none; }
+.land :is(h1, h2, p, a, button) { pointer-events: auto; }
+.topbar { position: fixed; z-index: 50; top: 12px; inset-inline: 0; }
+.topbar > div { width: min(1264px, calc(100vw - 24px)); margin: auto; display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 16px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(14px); box-shadow: inset 0 1px 0 #ffffff2e, inset 0 0 0 1px var(--border), 0 12px 30px -14px var(--shade); }
+.topbar nav a { position: relative; padding: 10px 0; transition: color 0.2s; } .topbar nav a:hover { color: var(--text); }
+.topbar nav a::after { content: ""; position: absolute; left: 0; right: 0; bottom: 8px; height: 2px; background: var(--held); transform: scaleX(0); transform-origin: 0; transition: transform 0.35s var(--ease); } .topbar nav a:hover::after { transform: none; }
+
+.hero { width: min(1240px, calc(100vw - 40px)); margin-inline: auto; min-height: min(100svh, 900px); display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: 24px; padding-top: 72px; }
+.hero-coin { width: min(500px, 37vw, 74svh); aspect-ratio: 1; justify-self: center; }
+
+.land section.wrap { padding-top: 120px; }
+/* The words light up one after another as you scroll. */
+.say { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 24px 40px; align-items: center; }
+.say-line { font-size: clamp(2.3rem, 6vw, 5.2rem); font-weight: 560; line-height: 1; display: flex; flex-wrap: wrap; gap: 0.78em 0.26em; }
+.say-line > span { --lit: clamp(0, calc(var(--read, 9) - var(--i)), 1); position: relative; padding-bottom: 0.14em; opacity: calc(0.16 + 0.84 * var(--lit)); transform: translateY(calc((1 - var(--lit)) * 0.18em)); }
+.say-line > [data-noted]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 2px; background: var(--muted); transform: scaleX(var(--lit)); transform-origin: 0; }
+.say-line > .if { color: var(--held); } .say-line > .if::after { background: var(--held); }
+.say-line small { position: absolute; left: 0; top: calc(100% + 9px); font-size: 17px; font-weight: 400; font-stretch: 100%; letter-spacing: 0; line-height: 1.2; color: var(--muted); } .say-line .if small { color: var(--held); }
+.say-coin { width: 170px; aspect-ratio: 1; }
+.say-more { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 48px; max-width: 58em; margin-top: 52px; font-size: 18px; color: var(--muted); }
+
+/* The ticket stays on screen while its deal plays out. */
+.how { height: 480vh; margin-top: 90px; }
+.how-pin { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; gap: clamp(10px, 2.4vh, 26px); padding-block: 84px 26px; }
+.how-ticket { flex: 1; min-height: 0; width: min(1120px, 86%); margin-inline: auto; }
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+.steps li { position: relative; padding-top: 14px; opacity: 0.5; transition: opacity 0.4s; } .steps li[data-on="true"] { opacity: 1; }
+.steps li::before, .steps li::after { content: ""; position: absolute; left: 0; top: 0; height: 3px; width: 100%; border-radius: 2px; background: var(--draft); }
+.steps li::after { background: var(--held); transform: scaleX(0); transform-origin: 0; transition: transform 0.7s var(--ease); } .steps li[data-past="true"]::after { transform: none; }
+.steps h3 { font-size: 20px; font-weight: 600; } .steps p { color: var(--muted); line-height: 1.35; margin-top: 2px; }
+
+.till { display: grid; grid-template-columns: repeat(3, 1fr); height: 370px; margin-top: 40px; border-bottom: 1px solid var(--border); }
+.till > div { transition: opacity 0.4s; opacity: 0.45; } .till > div[data-on="true"] { opacity: 1; } .till > div > span:first-child { color: var(--muted); display: block; line-height: 1.25; }
+.land .last { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; gap: 40px; padding-block: 190px 40px; } .last-coin { width: min(340px, 27vw); aspect-ratio: 1; justify-self: center; }
+.wordmark { font-size: 23.5vw; font-stretch: 125%; font-weight: 640; letter-spacing: -0.06em; line-height: 0.74; height: 0.64em; margin: 60px 0 0 -0.05em; overflow: hidden; white-space: nowrap; text-align: center; color: var(--raised); user-select: none; }
+
+@media (max-width: 1340px) { .how-pin { padding-bottom: 70px; } }
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; padding-top: 108px; gap: 30px; min-height: 0; } .hero-coin { width: min(280px, 72vw); }
+  .land section.wrap { padding-top: 84px; }
+  .say { grid-template-columns: 1fr; } .say-line { row-gap: 1.2em; } .say-more { grid-template-columns: 1fr; margin-top: 26px; } .say-coin { width: 116px; justify-self: end; margin-top: 40px; }
+  .how { height: 440vh; margin-top: 60px; } .how-pin { padding-block: 82px 92px; gap: 10px; } .how-ticket { width: 100%; margin-bottom: 34px; }
+  .steps { display: block; position: relative; height: 104px; } .steps li { position: absolute; inset: 0 0 auto; opacity: 0; transform: translateY(8px); transition: 0.35s var(--ease); } .steps li[data-on="true"] { opacity: 1; transform: none; }
+  .till { height: 300px; } .till > div > span:first-child { font-size: 15px; min-height: 2.5em; }
+  .land .last { grid-template-columns: 1fr; padding-block: 110px 10px; } .last-coin { width: 210px; }
+}
+@media (prefers-reduced-motion: reduce) { .how { height: auto; } .how-pin { position: static; min-height: 640px; } .steps li { opacity: 1; } }
+
+/* No 3D on this device: the same page, told in words */
+.land[data-flat] .how { height: auto; } .land[data-flat] .how-pin { position: static; height: auto; } .land[data-flat] :is(.how-ticket, .say-coin, .last-coin, .coin, .scene) { display: none; }
+.land[data-flat] .steps { display: grid; height: auto; } .land[data-flat] .steps li { position: relative; opacity: 1; transform: none; } .land[data-flat] .till { height: auto; padding-bottom: 20px; }

@@ -1,6 +1,6 @@
 export const APP_NAME = "Proviso";
 export const TAGLINE = "Deals that run themselves.";
-export const APP_COLOUR = "#150B2E"; // same as --bg in globals.css; the manifest can't read CSS
+export const APP_COLOUR = "#0C0C0E"; // same as the dark --bg in globals.css; the manifest can't read CSS
 
 export const LIMITS = {
   chatChars: 12_000,

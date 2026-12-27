@@ -34,7 +34,7 @@ async function wholeDeal() {
       await tab.type("6-digit PIN", "482915");
       if (name === "Vedant") await look(tab, "register");
       await tab.click("Register");
-      await tab.see(`Hi ${name}`);
+      await tab.see(`Sign out ${name}`);
     };
     await Promise.all([join(a, "Vedant", "9876543210"), join(w, "Akshat", "9123456780")]);
     check("Registering lands on your own home page", true);

@@ -1,24 +1,14 @@
 import type { VoicePhase } from "@/lib/useVoice";
-import { Button, ErrorNote } from "./ui";
+import { Button, ErrorNote, Icon } from "./ui";
 
 const PHASE: Record<VoicePhase, string> = { off: "Tap to speak", asleep: "Say “Hey Proviso”", opening: "One second…", listening: "Speak now", thinking: "Working on it…", speaking: "Tap to skip" };
 
-function MicIcon() {
+/** Small on purpose: a line in the sidebar, or a round button in the phone bar. It never covers the page. */
+export function MicButton({ phase, solo, onClick }: { phase: VoicePhase; solo: boolean; onClick: () => void }) {
   return (
-    <svg viewBox="0 0 24 24" className="size-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </svg>
-  );
-}
-
-const corner = "fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))]";
-
-export function MicButton({ phase, onClick }: { phase: VoicePhase; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} aria-label="Speak to Proviso" className={`${corner} flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-full border border-held bg-primary px-3.5 text-white`}>
-      <MicIcon />
-      <span className="pr-1 font-medium">{phase === "asleep" ? PHASE.asleep : "Turn on voice"}</span>
+    <button type="button" onClick={onClick} data-solo={solo || undefined} data-awake={phase === "asleep" || undefined} className="mic press">
+      <Icon name="mic" />
+      <span>{phase === "asleep" ? PHASE.asleep : "Turn on voice"}</span>
     </button>
   );
 }
@@ -31,6 +21,7 @@ type Props = {
   error: string;
   noSound: boolean;
   sample: boolean;
+  solo: boolean;
   onMic: () => void;
   onAnswer: (answer: "yes" | "no") => void;
   onSample: () => void;
@@ -38,23 +29,23 @@ type Props = {
   onOff: () => void;
 };
 
-/** A small floating panel in the bottom right corner, so the page stays in view. */
-export function VoiceSheet({ phase, heard, say, card, error, noSound, sample, onMic, onAnswer, onSample, onHide, onOff }: Props) {
+/** A small panel above the mic, so the page stays in view. */
+export function VoiceSheet({ phase, heard, say, card, error, noSound, sample, solo, onMic, onAnswer, onSample, onHide, onOff }: Props) {
   const quiet = phase === "off" || phase === "asleep";
   return (
-    <section aria-label="Voice" className={`${corner} max-h-[45dvh] w-72 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto rounded-2xl border border-held bg-surface p-3 shadow-lg`}>
+    <section aria-label="Voice" data-solo={solo || undefined} className="voice space-y-2 rounded-2xl border border-line bg-surface p-3">
       <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={onMic}
           disabled={phase === "thinking" || phase === "opening"}
-          className={`flex min-h-11 flex-1 items-center gap-2 rounded-full px-3 font-medium ${phase === "listening" ? "bg-held text-bg" : "border border-line"}`}
+          className={`flex min-h-11 flex-1 items-center gap-2 rounded-full px-3 font-medium ${phase === "listening" ? "listening bg-primary text-white" : "border border-line"}`}
         >
-          <MicIcon />
+          <Icon name="mic" />
           {PHASE[phase]}
         </button>
-        <button type="button" onClick={onHide} aria-label="Close" className="size-11 shrink-0 rounded-full border border-line">
-          ✕
+        <button type="button" onClick={onHide} aria-label="Close" className="press grid size-11 shrink-0 place-items-center rounded-full border border-line">
+          <Icon name="close" />
         </button>
       </div>
       <div role="status" className="space-y-1">

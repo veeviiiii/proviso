@@ -26,7 +26,7 @@ export function PhoneForm({ label, button, start = "", onPhone }: { label: strin
     >
       <label className="block">
         <span className="mb-1 block font-medium">{label}</span>
-        <input className="min-h-11 w-full rounded-lg border border-line bg-surface px-3 py-2 text-lg" value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" />
+        <input className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2 text-lg" value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" />
       </label>
       <ErrorNote>{error}</ErrorNote>
       <Button type="submit" disabled={busy || !phone.trim()} className="w-full sm:w-auto">
