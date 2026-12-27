@@ -49,7 +49,9 @@ async function sampleFlow() {
   check("A paid part can't be submitted again", r.status === 409, r);
   r = await b.post(`${url}/submit`, { as: "worker", partId: p2, link: "/demo-site/2", amount: 1, amountPaise: 1 });
   check("/demo-site/2 on time pays Rs 3,000, and amounts sent by the browser are ignored", r.data?.parts[1].paidPaise === 300000, r);
-  r = await b.post("/api/deals", { chat: "hello" });
+  const signedIn = browser(app.base);
+  await signedIn.register("Tester");
+  r = await signedIn.post("/api/deals", { chat: "hello" });
   check("Another chat in sample mode gets a clear message", r.status === 503 && /sample chat/.test(r.error), r);
 
   const late = await makeDeal(b);

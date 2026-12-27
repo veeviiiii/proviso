@@ -11,7 +11,7 @@ const file = () => path.join(dataDir(), "db.json");
 
 async function load(): Promise<Db> {
   await mkdir(dataDir(), { recursive: true });
-  let db: Db = { deals: {}, sessions: {} };
+  let db: Db = { deals: {}, sessions: {}, accounts: {} };
   try {
     db = { ...db, ...JSON.parse(await readFile(file(), "utf8")) };
   } catch (e) {

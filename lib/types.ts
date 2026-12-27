@@ -31,6 +31,8 @@ export type Part = {
   paidPaise?: number;
 };
 
+export type Person = { accountId: string; name: string; phone: string };
+
 export type Deal = {
   id: string;
   createdAt: string;
@@ -46,13 +48,33 @@ export type Deal = {
   fundAttempt: number;
   strayHolds: string[]; // holds that could not be cancelled yet
   parts: Part[];
+  people?: Partial<Record<Side, Person>>; // who has agreed, once they are signed in
+  invite?: { token: string; side: Side }; // open until the other person joins
 };
 
-export type Session = { createdAt: string; keys: Record<string, Partial<Record<Side, string>>> };
-export type Db = { deals: Record<string, Deal>; sessions: Record<string, Session> };
+export type SideKeys = Partial<Record<Side, string>>;
+export type Session = { createdAt: string; keys: Record<string, SideKeys>; accountId?: string };
+export type Account = {
+  id: string;
+  createdAt: string;
+  name: string;
+  phone: string;
+  salt: string;
+  pinHash: string;
+  wrongTries: number;
+  lockedUntil: number;
+  keys: Record<string, SideKeys>;
+};
+export type Db = { deals: Record<string, Deal>; sessions: Record<string, Session>; accounts: Record<string, Account> };
 
 /** What the browser is allowed to see. No keys. */
-export type DealView = Omit<Deal, "payerKey" | "workerKey" | "fundAttempt" | "strayHolds"> & { sides: Side[] };
+export type DealView = Omit<Deal, "payerKey" | "workerKey" | "fundAttempt" | "strayHolds" | "people" | "invite"> & {
+  sides: Side[];
+  bothAgreed: boolean;
+  invite?: { url: string; side: Side };
+  contact?: { name: string; phone: string }; // the other person
+};
+export type DealSummary = { id: string; title: string; payer: string; worker: string; totalPaise: number; next: string; onYou: boolean };
 
 /** An error whose message is safe and useful to show to people. */
 export class AppError extends Error {

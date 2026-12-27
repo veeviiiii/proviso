@@ -3,6 +3,8 @@
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatCard } from "@/components/ChatCard";
+import { ChooseSide } from "@/components/ChooseSide";
+import { InviteCard } from "@/components/InviteCard";
 import { MoneyBar } from "@/components/MoneyBar";
 import { PartCard } from "@/components/PartCard";
 import { SideSwitch } from "@/components/SideSwitch";
@@ -42,7 +44,9 @@ export default function DealPage() {
     setBusy(where);
     setError(null);
     try {
-      setDeal(await send<DealView>(`/api/deals/${id}/${action}`, { as, ...body }));
+      const d = await send<DealView>(`/api/deals/${id}/${action}`, { as, ...body });
+      setDeal(d);
+      if (!d.sample) setAs(d.sides[0]);
     } catch (e) {
       setError({ where, text: (e as Error).message });
       await load();
@@ -67,13 +71,26 @@ export default function DealPage() {
           {deal.payer} pays {deal.worker}
           {deal.aiMode === "sample" && " · Sample answers, not real AI"}
         </p>
+        {deal.contact && (
+          <p className="text-muted">
+            {deal.contact.name}: <a href={`tel:+91${deal.contact.phone}`}>{deal.contact.phone}</a>
+          </p>
+        )}
       </div>
 
       <MoneyBar parts={deal.parts} />
-      {deal.sides.length > 1 && <SideSwitch payer={deal.payer} worker={deal.worker} value={as} onChange={setAs} />}
+      {deal.sample && deal.sides.length > 1 && <SideSwitch payer={deal.payer} worker={deal.worker} value={as} onChange={setAs} />}
       {error?.where === "load" && <ErrorNote>{error.text}</ErrorNote>}
 
-      {draft && (
+      {!deal.sample && deal.sides.length > 1 && (
+        <>
+          <ChooseSide payer={deal.payer} worker={deal.worker} busy={!!busy} onChoose={(side) => act("side", { as: side })} />
+          {error?.where === "side" && <ErrorNote>{error.text}</ErrorNote>}
+        </>
+      )}
+      {deal.invite && <InviteCard url={deal.invite.url} name={deal[deal.invite.side]} />}
+
+      {draft && deal.bothAgreed && (
         <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
           {as === "payer" ? (
             <>

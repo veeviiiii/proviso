@@ -2,12 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AccountForm } from "@/components/AccountForm";
+import { DealList } from "@/components/DealList";
 import { Button, ErrorNote } from "@/components/ui";
 import { SAMPLE_CHAT } from "@/lib/config";
 import { send } from "@/lib/browser";
+import { useAccount } from "@/lib/useAccount";
 
 export default function Home() {
   const router = useRouter();
+  const { info, act } = useAccount();
   const [chat, setChat] = useState(SAMPLE_CHAT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -26,6 +30,17 @@ export default function Home() {
   }
 
   return (
+    <div className="space-y-8">
+    {info?.me && (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p>
+          Signed in as <b>{info.me.name}</b>
+        </p>
+        <Button quiet onClick={() => act({ action: "signout" })}>
+          Sign out
+        </Button>
+      </div>
+    )}
     <form onSubmit={makeDeal} className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold">Paste the chat where you agreed the deal</h1>
@@ -52,5 +67,8 @@ export default function Home() {
         )}
       </div>
     </form>
+    {info && !info.me && <AccountForm title="Register to make your own deals" onSend={act} />}
+    {info && <DealList deals={info.deals} />}
+    </div>
   );
 }

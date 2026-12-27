@@ -55,10 +55,12 @@ function stop(child) {
 }
 
 /** One person's browser: remembers cookies. */
+let phone = 9800000000;
 export function browser(base) {
   let cookie = "";
+  const self = { base };
   const call = async (url, body, headers = {}) => {
-    const res = await fetch(base + url, {
+    const res = await fetch(self.base + url, {
       method: body ? "POST" : "GET",
       headers: { cookie, ...(body ? { "content-type": "application/json" } : {}), ...headers },
       body: body && JSON.stringify(body),
@@ -67,7 +69,12 @@ export function browser(base) {
     const data = await res.json().catch(() => null);
     return { status: res.status, data, error: data?.error };
   };
-  return { get: (u) => call(u), post: (u, b) => call(u, b), cookie: () => cookie };
+  return Object.assign(self, {
+    get: (u) => call(u),
+    post: (u, b) => call(u, b),
+    cookie: () => cookie,
+    register: (name) => call("/api/account", { action: "register", name, phone: String(phone++), pin: "482915" }),
+  });
 }
 
 let failed = 0;

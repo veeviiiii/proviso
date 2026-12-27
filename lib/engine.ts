@@ -5,7 +5,7 @@ import { openLink, readImage } from "./evidence";
 import { isLate, payablePaise } from "./money";
 import { deletePhoto, readDb, readPhoto, savePhoto, withLock } from "./store";
 import * as stripe from "./stripe";
-import { AppError, type Db, type Deal, type DealView, type Part, type Side, type Verdict } from "./types";
+import { AppError, type Db, type Deal, type DealSummary, type DealView, type Part, type Person, type Side, type SideKeys, type Verdict } from "./types";
 
 // The only file that changes a deal.
 
@@ -68,10 +68,31 @@ function toParts(chat: string, read: ReadResult): Part[] {
   });
 }
 
-export async function createDeal(chatInput: unknown): Promise<{ id: string; payerKey: string; workerKey: string }> {
+const other = (side: Side): Side => (side === "payer" ? "worker" : "payer");
+const bothAgreed = (deal: Deal) => deal.sample || !!(deal.people?.payer && deal.people.worker);
+
+/** One person takes a side, and an invite opens for the other one. */
+function takeSide(deal: Deal, side: Side, person: Person) {
+  deal.people = { ...deal.people, [side]: person };
+  deal[side] = person.name;
+  if (!deal.people[other(side)]) deal.invite = { token: secret(), side: other(side) };
+}
+
+/** Works out which side someone is on from the names in the chat, if exactly one matches. */
+function guessSide(read: ReadResult, name: string): Side | null {
+  const first = (s: string) => squash(s ?? "").toLowerCase().split(" ")[0];
+  const payer = first(read.payer) === first(name);
+  const worker = first(read.worker) === first(name);
+  return payer === worker ? null : payer ? "payer" : "worker";
+}
+
+/** Returns the keys the creator should keep: both for the sample deal, or until they say which side they are on. */
+export async function createDeal(chatInput: unknown, person: Person | null): Promise<{ id: string; keys: SideKeys }> {
   const chat = typeof chatInput === "string" ? chatInput.trim() : "";
   if (!chat) throw new AppError("Please paste a chat first.");
   if (chat.length > LIMITS.chatChars) throw new AppError("That chat is too long. Please paste only the part about the deal.");
+  const sample = isSampleChat(chat);
+  if (!sample && !person) throw new AppError("Please sign in to make your own deal. The sample chat works without signing in.", 401);
   const mode = aiMode();
   const read = await readChat(chat);
   const parts = toParts(chat, read);
@@ -84,22 +105,95 @@ export async function createDeal(chatInput: unknown): Promise<{ id: string; paye
     worker: read.worker?.trim() || "Worker",
     payerKey: secret(),
     workerKey: secret(),
-    sample: isSampleChat(chat),
+    sample,
     aiMode: mode,
     fundAttempt: 0,
     strayHolds: [],
     parts,
   };
+  const side = !sample && person ? guessSide(read, person.name) : null;
+  if (side) takeSide(deal, side, person!);
   await withLock((db) => {
     db.deals[deal.id] = deal;
   });
-  return { id: deal.id, payerKey: deal.payerKey, workerKey: deal.workerKey };
+  const keys: SideKeys = { payer: deal.payerKey, worker: deal.workerKey };
+  if (side) delete keys[other(side)];
+  return { id: deal.id, keys };
 }
 
-export async function viewDeal(id: string, sides: Side[]): Promise<DealView> {
+/** The creator says which side they are on. They keep only that side's key. */
+export function chooseSide(id: string, key: string, side: Side, person: Person): Promise<SideKeys> {
+  return withLock((db) => {
+    const deal = findDeal(db, id);
+    requireKey(deal, side, key);
+    if (deal.sample || deal.people?.payer || deal.people?.worker) throw new AppError("The sides in this deal are already chosen.", 409);
+    takeSide(deal, side, person);
+    return { [side]: key };
+  });
+}
+
+function findInvite(db: Db, token: string) {
+  const deal = Object.values(db.deals).find((d) => token && d.invite?.token === token);
+  if (!deal) throw new AppError("This invite has already been used, or the link is wrong.", 404);
+  return { deal, side: deal.invite!.side };
+}
+
+/** What someone sees before joining: the terms, not the chat or contact details. */
+export async function viewInvite(token: string) {
+  const { deal, side } = findInvite(await readDb(), token);
+  const { title, payer, worker, parts } = deal;
+  return { title, payer, worker, side, from: deal.people![other(side)]!.name, parts };
+}
+
+/** The other person agrees and joins. The invite then stops working. */
+export function joinDeal(token: string, person: Person): Promise<{ id: string; keys: SideKeys }> {
+  return withLock((db) => {
+    const { deal, side } = findInvite(db, token);
+    if (deal.people?.[other(side)]?.accountId === person.accountId)
+      throw new AppError("This invite is for the other person. Please send them the link.", 409);
+    takeSide(deal, side, person);
+    deal.invite = undefined;
+    return { id: deal.id, keys: { [side]: side === "payer" ? deal.payerKey : deal.workerKey } };
+  });
+}
+
+/** In plain words: what has to happen next, and whether it is this person's turn. */
+function nextStep(deal: Deal, side: Side | null): { next: string; onYou: boolean } {
+  const turn = (who: Side, what: string) =>
+    side === who ? { next: `Your turn: ${what}`, onYou: true } : { next: `Waiting for ${deal[who]} to ${what}`, onYou: false };
+  const has = (s: Part["status"]) => deal.parts.some((p) => p.status === s);
+  if (!deal.sample && !deal.people?.payer && !deal.people?.worker) return { next: "Your turn: say which side you are on", onYou: true };
+  if (!bothAgreed(deal)) return { next: `Waiting for ${deal[deal.invite!.side]} to join`, onYou: false };
+  if (has("DRAFT")) return turn("payer", "agree and hold the money");
+  if (has("ASK")) return turn("payer", "decide on a part");
+  if (has("CHECKING")) return { next: "Checking the work now", onYou: false };
+  if (has("HELD")) return turn("worker", "submit the work");
+  return { next: "Finished", onYou: false };
+}
+
+export async function listDeals(mine: Record<string, SideKeys>): Promise<DealSummary[]> {
+  const { deals } = await readDb();
+  return Object.keys(mine)
+    .flatMap((id) => (Object.hasOwn(deals, id) ? [deals[id]] : []))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((d) => {
+      const sides = Object.keys(mine[d.id]) as Side[];
+      const totalPaise = d.parts.reduce((n, p) => n + p.amountPaise, 0);
+      return { id: d.id, title: d.title, payer: d.payer, worker: d.worker, totalPaise, ...nextStep(d, sides.length === 1 ? sides[0] : null) };
+    });
+}
+
+export async function viewDeal(id: string, sides: Side[], origin: string): Promise<DealView> {
   const deal = findDeal(await readDb(), id);
-  const { payerKey: _p, workerKey: _w, fundAttempt: _f, strayHolds: _s, ...rest } = deal;
-  return { ...rest, sides };
+  const { payerKey: _p, workerKey: _w, fundAttempt: _f, strayHolds: _s, people, invite, ...rest } = deal;
+  const them = sides.length === 1 ? people?.[other(sides[0])] : undefined;
+  return {
+    ...rest,
+    sides,
+    bothAgreed: bothAgreed(deal),
+    invite: invite && { url: `${origin}/join/${invite.token}`, side: invite.side },
+    contact: them && { name: them.name, phone: them.phone },
+  };
 }
 
 /** The payer agrees: one hold per part, all or nothing. */
@@ -107,6 +201,7 @@ export function fundDeal(id: string, key: string) {
   return withLock(async (db) => {
     const deal = findDeal(db, id);
     requireKey(deal, "payer", key);
+    if (!bothAgreed(deal)) throw new AppError("Both people need to agree before any money is held.", 409);
     if (deal.parts.some((p) => p.status !== "DRAFT")) throw new AppError("The money for this deal is already held.", 409);
     deal.parts.forEach((p) => checkDeadline(p.dueAt));
 
