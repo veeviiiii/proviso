@@ -26,13 +26,18 @@ async function click(t, x, y) {
 }
 /** The places are for a window of 1280 by 900. */
 async function pay(t, name) {
-  for (const [x, y, text] of [[830, 366, "4242424242424242"], [800, 405, "1234"], [975, 405, "123"], [900, 472, "Test Payer"], [900, 200, "payer@example.com"]]) {
+  for (const [x, y, text] of [[900, 200, "payer@example.com"], [830, 366, "4242424242424242"], [800, 405, "1234"], [975, 405, "123"], [900, 472, "Test Payer"], [900, 200, "payer@example.com"]]) {
     await click(t, x, y);
+    // The form can swallow the first box typed into, so the email goes in twice, each time replacing what is there.
+    await t.ask("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2, commands: ["selectAll"] });
+    await t.ask("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
     for (const c of text) await t.ask("Input.dispatchKeyEvent", { type: "char", text: c });
     await sleep(300);
   }
   await photo(t, name);
-  await click(t, 900, 798);
+  // Enter, not the button: the button's place depends on the deal.
+  await t.ask("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await t.ask("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
 }
 const home = async (t, base) => {
   const end = Date.now() + 45_000;
@@ -99,12 +104,16 @@ async function wholeWay() {
 
 /** One part, started by voice, and paid in a page the person closed too early. */
 async function onePartByVoice() {
-  const app = await startApp({ STRIPE_SECRET_KEY: key });
+  let app = await startApp({ STRIPE_SECRET_KEY: key });
   const t = await openTab({ url: app.base, width: 1280, height: 900, flags });
   const deal = (id) => app.db().deals[id];
   try {
     const id = await sampleDeal(t);
+    app.stop(); // the app keeps deals in memory, so it is restarted to see the change
     app.editDb((db) => db.deals[id].parts.splice(1));
+    app = await startApp({ STRIPE_SECRET_KEY: key }, app.dir);
+    await t.ask("Page.navigate", { url: `${app.base}/deal/${id}/agree` });
+    await t.see("Agree and hold ₹2,000");
     const asked = await api(t, "/api/voice", { text: "hold the money", path: `/deal/${id}/agree` });
     const reply = await api(t, "/api/voice/confirm", { id: asked.data.card.id, answer: "yes" });
     check("A spoken yes also leads to Stripe's page", /^https:\/\/checkout\.stripe\.com\//.test(reply.data.leave ?? "") && deal(id).parts[0].status === "DRAFT", reply);
